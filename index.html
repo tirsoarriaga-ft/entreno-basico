@@ -97,6 +97,7 @@ function LineChart({data,color,h:ht=120,labels}){
 
 // ── BLOQUES / ONBOARDING ─────────────────────────────────────────────
 const BASIC_BLOCK_VERSION=2;
+const BASIC_ONBOARDING_REVISION=1;
 const BLOCK_KEY=u=>`bas_${u}_block_v2`;
 const SPLIT_LABELS={
   '3FB':'3 días · Full Body ×3',
@@ -132,9 +133,26 @@ const BASIC_MIGRATION={
 };
 const BASIC_LEGACY_ID={'3H':'3FB','3M':'3FB','4H':'4TP','4M':'4TP','5H':'5TORSO','5M':'5INFERIOR'};
 const BASIC_PROTOCOLS=[
-  {id:'fijo',label:'Protocolo fijo',sub:'3 series, reps fijas y confirmación.'},
-  {id:'variable',label:'Protocolo variable',sub:'Kg y reps reales por serie efectiva.'}
+  {id:'fijo',label:'Fija',description:'Recomendada si estás empezando'},
+  {id:'variable',label:'Variable',description:'Recomendada si ya conocés tus pesos de trabajo'}
 ];
+const BASIC_PRIORITY_COPY={
+  'Equilibrada':'Repartí el trabajo entre torso y piernas.',
+  'Énfasis torso':'Dale más trabajo a los ejercicios de empuje y tracción.',
+  'Énfasis tren inferior':'Dale más trabajo a las piernas.'
+};
+const BASIC_SESSION_COPY={
+  '3FB-8S':'Cuerpo completo los tres días. A: brazos · B: piernas · C: hombros',
+  '3FB-T-8S':'Cuerpo completo los tres días. A y C: brazos · B: piernas y hombros',
+  '3FB-I-8S':'Cuerpo completo los tres días. A y C: piernas · B: torso',
+  '4TP-8S':'A Torso · B Pierna · C Torso · D Pierna',
+  '4AA-8S':'A Empuje + pierna anterior · B Tracción + pierna posterior · C Pierna anterior + empuje · D Pierna posterior + tracción',
+  '4TP-T-8S':'A y C Empuje + pierna anterior · B y D Tracción + pierna posterior',
+  '4TP-I-8S':'A y C Pierna anterior + empuje · B y D Pierna posterior + tracción',
+  '5MIX-8S':'A Pierna anterior · B Tracción + pierna posterior · C Empuje + pierna anterior · D Tracción + pierna posterior · E Cuerpo completo',
+  '5TORSO-8S':'A Empuje · B Tracción · C Pierna · D Empuje + pierna anterior · E Tracción + pierna posterior',
+  '5INFERIOR-8S':'A Pierna anterior · B Pierna posterior · C Torso · D Pierna anterior + empuje · E Pierna posterior + tracción'
+};
 const basicDateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'});
 function isoToday(){
   const parts=Object.fromEntries(basicDateFormat.formatToParts(new Date()).map(part=>[part.type,part.value]));
@@ -221,7 +239,10 @@ function basicTemplate(row){
 function isCompatibleBlockCfg(x){
   return !!(x&&x.version===BASIC_BLOCK_VERSION&&[3,4,5].includes(parseInt(x.days))&&(SPLIT_LABELS[x.split]||BASIC_MIGRATION[x.split]||BASIC_LEGACY_ROWS[x.split]||x.label)&&BLOCK_LABELS[x.block]&&x.startDate&&x.status!=='done');
 }
-function readBlockCfg(user){try{const x=JSON.parse(localStorage.getItem(BLOCK_KEY(user))||'null');return isCompatibleBlockCfg(x)?x:null;}catch(e){return null;}}
+function readBlockCfg(user){
+  const cfg=readBasicLocal(BLOCK_KEY(user),null);
+  return cfg?.onboardingRevision===BASIC_ONBOARDING_REVISION&&isCompatibleBlockCfg(cfg)?cfg:null;
+}
 
 function Onboarding({user,onDone}){
   const [step,setStep]=useState(1);
@@ -230,6 +251,7 @@ function Onboarding({user,onDone}){
   const [block,setBlock]=useState(null);
   const [templates,setTemplates]=useState(null);
   const [priority,setPriority]=useState('');
+  const [startError,setStartError]=useState('');
   useEffect(()=>{let alive=true;fetch(SCRIPT_URL+'?action=rutinasbasicas').then(r=>r.json()).then(rows=>{if(alive)setTemplates(Array.isArray(rows)?rows.map(basicTemplate).filter(Boolean):[]);}).catch(()=>{if(alive)setTemplates([]);});return()=>{alive=false;};},[]);
   const fallbackSplits=days===3
     ?[{id:'3FB',label:'Full Body ×3',sub:'Rodilla + cadera + empuje + tracción en cada sesión; slots restantes a prioridades.'}]
@@ -242,15 +264,19 @@ function Onboarding({user,onDone}){
   const configured=dayTemplates.filter(x=>x.priority);
   const offered=configured.length?configured:dayTemplates;
   const priorities=[...new Set(offered.map(x=>x.priority).filter(Boolean))];
-  const choosePriority=value=>{setPriority(value);setStep(3);};
+  const choosePriority=value=>{setPriority(value);setSplit(null);setBlock(null);setStep(3);};
   const splits=offered.length?offered.filter(x=>!priority||x.priority===priority):fallbackSplits;
   const chooseDays=d=>{setDays(d);setPriority('');setSplit(null);setBlock(null);setStep(2);};
-  const chooseSplit=s=>{setSplit(s);setBlock(null);setStep(4);};
+  const chooseSplit=id=>{if(id!==split)setBlock(null);setSplit(id);setStep(4);};
+  const selected=splits.find(option=>option.id===split);
+  const canStart=!!selected&&BASIC_PROTOCOLS.some(option=>option.id===block);
   const finish=()=>{
-    if(!days||!split||!block)return;
-    const selected=offered.find(x=>x.id===split);
-    const cfg={version:BASIC_BLOCK_VERSION,days,split,block,label:selected?.label||SPLIT_LABELS[split],roles:selected?.roles,startDate:isoToday(),cycleId:String(Date.now()),status:'active'};
-    try{localStorage.setItem(BLOCK_KEY(user),JSON.stringify(cfg));localStorage.setItem(`bas_${user}_split`,split);}catch(e){}
+    if(!canStart)return;
+    const cfg={version:BASIC_BLOCK_VERSION,onboardingRevision:BASIC_ONBOARDING_REVISION,days,split,block,
+      label:selected.label,roles:selected.roles,startDate:isoToday(),cycleId:String(Date.now()),status:'active'};
+    try{localStorage.setItem(BLOCK_KEY(user),JSON.stringify(cfg));}
+    catch(e){setStartError('No pudimos guardar el bloque en este navegador. Volvé a intentar.');return;}
+    try{localStorage.setItem(`bas_${user}_split`,split);}catch(e){}
     onDone(cfg);
   };
   const btn=(active)=>({width:'100%',padding:'14px 16px',borderRadius:'12px',border:`2px solid ${active?AC:'rgba(255,255,255,0.1)'}`,background:active?AC+'22':'rgba(255,255,255,0.04)',cursor:'pointer',textAlign:'left',color:'#fff'});
@@ -258,18 +284,24 @@ function Onboarding({user,onDone}){
     h('div',{style:{marginBottom:'24px'}},
       h('div',{style:{fontSize:'11px',fontWeight:'800',color:AC,letterSpacing:'.12em',textTransform:'uppercase',marginBottom:'8px'}},'Nuevo bloque · '+step+'/4'),
       h('div',{style:{fontSize:'24px',fontWeight:'900',color:'#fff'}},['¿Cuántos días entrenás?','Elegí tu prioridad','Elegí tu estructura','Elegí tu progresión'][step-1]),
-      h('div',{style:{fontSize:'12px',color:'rgba(255,255,255,.45)',marginTop:'6px',lineHeight:1.5}},'Tu identidad, cargas, historial y equivalencias se conservan entre bloques.')
+      step===1&&h('div',{style:{fontSize:'12px',color:'rgba(255,255,255,.65)',marginTop:'6px',lineHeight:1.5}},'Elegí cuántos días podés sostener cada semana.')
     ),
     step===1&&h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'8px'}},[3,4,5].map(d=>h('button',{key:d,onClick:()=>chooseDays(d),style:{...btn(days===d),textAlign:'center',fontSize:'18px',fontWeight:'900'}},d+' días'))),
     step===2&&templates===null&&h('p',{style:{color:'#ddd'}},'Cargando plantillas…'),
     step===2&&templates!==null&&h('div',{style:{display:'grid',gap:8}},
-      (priorities.length?priorities:['Todas las estructuras disponibles']).map(x=>h('button',{key:x,onClick:()=>choosePriority(priorities.length?x:''),style:btn(x===priority)},x))
+      (priorities.length?priorities:['Todas las estructuras disponibles']).map(x=>h('button',{key:x,onClick:()=>choosePriority(priorities.length?x:''),style:btn(x===priority)},
+        h('div',{style:{fontSize:15,fontWeight:800}},x),
+        BASIC_PRIORITY_COPY[x]&&h('div',{style:{fontSize:12,color:'rgba(255,255,255,.65)',marginTop:4}},BASIC_PRIORITY_COPY[x])))
     ),
-    step===3&&h('div',{style:{display:'flex',flexDirection:'column',gap:'8px'}},splits.map(s=>h('button',{key:s.id,onClick:()=>chooseSplit(s.id),style:btn(split===s.id)},h('div',{style:{fontSize:'15px',fontWeight:'800'}},s.label),h('div',{style:{fontSize:'11px',color:'rgba(255,255,255,.5)',marginTop:'4px',lineHeight:1.45}},s.sub)))),
-    step===4&&h('div',{style:{display:'flex',flexDirection:'column',gap:'8px'}},BASIC_PROTOCOLS.map(b=>h('button',{key:b.id,onClick:()=>setBlock(block===b.id?null:b.id),style:btn(block===b.id)},h('div',{style:{fontSize:'15px',fontWeight:'800'}},b.label),h('div',{style:{fontSize:'11px',color:'rgba(255,255,255,.5)',marginTop:'4px'}},b.sub)))),
+    step===3&&h('div',{style:{display:'flex',flexDirection:'column',gap:'8px'}},splits.map(s=>h('button',{key:s.id,onClick:()=>chooseSplit(s.id),style:btn(split===s.id)},h('div',{style:{fontSize:'15px',fontWeight:'800'}},s.label),h('div',{style:{fontSize:'11px',color:'rgba(255,255,255,.5)',marginTop:'4px',lineHeight:1.45}},BASIC_SESSION_COPY[s.id]||s.sub)))),
+    step===4&&h('div',{style:{display:'flex',flexDirection:'column',gap:'8px'}},BASIC_PROTOCOLS.map(option=>h('button',{
+      key:option.id,onClick:()=>setBlock(option.id),'aria-pressed':block===option.id,style:btn(block===option.id)
+    },h('div',{style:{fontSize:'15px',fontWeight:'800'}},option.label),
+      h('div',{style:{fontSize:'11px',color:'rgba(255,255,255,.5)',marginTop:'4px',lineHeight:1.45}},option.description)))),
+    step===4&&startError&&h('p',{role:'alert',style:{fontSize:12,color:'#fca5a5'}},startError),
     h('div',{style:{display:'flex',gap:'8px',marginTop:'20px'}},
       step>1&&h('button',{onClick:()=>setStep(step-1),style:{flex:1,padding:'13px',borderRadius:'10px',border:'1px solid rgba(255,255,255,.15)',background:'transparent',color:'#fff',fontWeight:'700',cursor:'pointer'}},'← Atrás'),
-      step===4&&h('button',{onClick:finish,disabled:!block,style:{flex:2,padding:'13px',borderRadius:'10px',border:'none',background:block?GRAD:'rgba(255,255,255,.1)',color:'#fff',fontWeight:'900',cursor:block?'pointer':'default'}},'Empezar bloque →')
+      step===4&&h('button',{onClick:finish,disabled:!canStart,style:{flex:2,padding:'13px',borderRadius:'10px',border:'none',background:canStart?GRAD:'rgba(255,255,255,.1)',color:'#fff',fontWeight:'900',cursor:canStart?'pointer':'default'}},'Empezar bloque →')
     )
   );
 }
@@ -506,6 +538,7 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
     const kg=parseFloat(baseKg)||0;if(kg<=0)return null;
     const a1=roundForce(kg*.50),a2=roundForce(kg*.75);
     return h('div',{style:{marginBottom:'8px'}},
+      h('p',{style:{fontSize:11,color:'#555'}},'Usá estas series para preparar la carga. Registrá abajo las series de trabajo.'),
       h('div',{style:{display:'flex',justifyContent:'space-between',padding:'6px 0',borderBottom:'1px solid #eee',fontSize:'11px'}},h('span',{style:{fontWeight:'800',color:'#666'}},'Aproximación 1'),h('span',null,'12 reps · '+a1+' kg')),
       h('div',{style:{display:'flex',justifyContent:'space-between',padding:'6px 0',fontSize:'11px'}},h('span',{style:{fontWeight:'800',color:'#666'}},'Aproximación 2'),h('span',null,'6 reps · '+a2+' kg'))
     );
@@ -561,9 +594,9 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
     }catch(e){setErrorKg('No se pudo guardar el reemplazo.');}
   };
 
-  if(!template)return h('div',{style:{...card,textAlign:'center',padding:'32px'}},h('div',{style:{fontSize:'28px',marginBottom:'8px'}},'⚠️'),h('div',{style:{fontSize:'14px',fontWeight:'800'}},'Falta la plantilla '+split+' en RutinasBasicas'),h('div',{style:{fontSize:'12px',color:'#888',marginTop:'6px'}},'La app no inventa ejercicios. Configurá la fila canónica en el Sheet.'));
+  if(!template)return h('div',{style:{...card,textAlign:'center',padding:'32px'}},h('div',{style:{fontSize:'28px',marginBottom:'8px'}},'⚠️'),h('div',{style:{fontSize:'14px',fontWeight:'800'}},'No pudimos cargar tu rutina.'),h('div',{style:{fontSize:'12px',color:'#888',marginTop:'6px'}},'Volvé a abrir la app.'));
 
-  const blockHint=block==='fijo'?'Protocolo fijo · 3 series':block==='variable'?'Protocolo variable · series estables':block==='volumen'
+  const blockHint=block==='fijo'?'Protocolo fijo · 3 series':block==='variable'?'Registrá los kilos y las repeticiones de cada serie.':block==='volumen'
     ?`Volumen · S${blockWeek}/8 · P: ${blockWeek<=2?2:blockWeek<=4?3:4} series · N: 2 · M: 1`
     :block==='intensidad'
       ?`Intensidad · S${blockWeek}/8 · volumen estable · P con técnica predefinida`
@@ -574,13 +607,13 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
       h('div',{onClick:e=>e.stopPropagation(),style:{background:'#fff',borderRadius:'20px 20px 0 0',width:'100%',maxWidth:'480px',margin:'0 auto',padding:'20px 16px 36px',maxHeight:'70vh',overflowY:'auto'}},
         h('div',{style:{fontSize:'11px',fontWeight:'800',color:'#888',textTransform:'uppercase',letterSpacing:'.08em'}},'Equivalentes · '+roleText(exEquiv.role)),
         h('div',{style:{fontSize:'17px',fontWeight:'900',margin:'5px 0 14px'}},'¿No podés hacer '+exEquiv.ex.n+'?'),
-        getEquivs(exEquiv).length===0?h('div',{style:{padding:'16px',color:'#999',fontSize:'12px'}},'No hay equivalentes compatibles para este slot.'):
+        getEquivs(exEquiv).length===0?h('div',{style:{padding:'16px',color:'#999',fontSize:'12px'}},'No encontramos otro ejercicio para este lugar de la sesión.'):
         getEquivs(exEquiv).map((e,i,arr)=>h('div',{key:e.id||e.n,style:{padding:'11px 0',borderBottom:i<arr.length-1?'1px solid #eee':'none'}},
           h('div',{style:{fontWeight:'800',fontSize:'14px'}},e.n),
-          h('div',{style:{fontSize:'11px',color:'#888',margin:'3px 0 8px'}},e.m+' · '+e.low+'–'+e.hi+' reps'),
+          h('div',{style:{fontSize:'11px',color:'#888',margin:'3px 0 8px'}},e.m+' · '+(e.timed?'15–45 s por lado':e.low+'–'+e.hi+' reps')),
           h('div',{style:{display:'flex',gap:'6px'}},
-            h('button',{onClick:()=>{swapToday(exEquiv.origName,e.n);setExEquiv(null);},style:{flex:1,padding:'8px',borderRadius:'8px',border:`1px solid ${AC}`,background:'#fff',color:AC,fontWeight:'700'}},'Solo hoy'),
-            h('button',{onClick:()=>{permanentReplace(exEquiv,e);setExEquiv(null);},style:{flex:1,padding:'8px',borderRadius:'8px',border:'none',background:'#111',color:'#fff',fontWeight:'800'}},'Reemplazar siempre')
+            h('button',{onClick:()=>{swapToday(exEquiv.origName,e.n);setExEquiv(null);},style:{flex:1,padding:'8px',borderRadius:'8px',border:`1px solid ${AC}`,background:'#fff',color:AC,fontWeight:'700'}},'Solo esta semana'),
+            h('button',{onClick:()=>{permanentReplace(exEquiv,e);setExEquiv(null);},style:{flex:1,padding:'8px',borderRadius:'8px',border:'none',background:'#111',color:'#fff',fontWeight:'800'}},'Dejar en mi rutina')
           )
         ))
       )
@@ -591,7 +624,7 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
       h('div',{style:{fontSize:'12px',color:'rgba(255,255,255,.68)',marginTop:'5px',lineHeight:1.5}},blockHint)
     ),
 
-    h('div',{style:card},h('div',{style:lbl},'Sesión de hoy'),h('div',{style:{display:'flex',gap:'6px'}},sesiones.map(s=>h('button',{key:s,onClick:()=>setActiveSess(s),style:{flex:1,padding:'10px 4px',fontSize:'16px',fontWeight:'900',borderRadius:'9px',border:`2px solid ${activeSess===s?AC:'rgba(0,0,0,.1)'}`,background:activeSess===s?AC+'12':'#fff',color:activeSess===s?AC:'#888'}},s)))),
+    h('div',{style:card},h('div',{style:lbl},'Elegí la sesión'),h('div',{style:{display:'flex',gap:'6px'}},sesiones.map(s=>h('button',{key:s,onClick:()=>setActiveSess(s),style:{flex:1,padding:'10px 4px',fontSize:'16px',fontWeight:'900',borderRadius:'9px',border:`2px solid ${activeSess===s?AC:'rgba(0,0,0,.1)'}`,background:activeSess===s?AC+'12':'#fff',color:activeSess===s?AC:'#888'}},s)))),
 
     calExes.length>0&&h('div',{style:card},h('div',{onClick:()=>setCalOpen(o=>!o),style:{display:'flex',justifyContent:'space-between',cursor:'pointer'}},h('div',{style:{fontWeight:'800',fontSize:'13px'}},'🔥 Calentamiento'),h('span',null,calOpen?'▲':'▼')),calOpen&&h('div',{style:{marginTop:'10px',display:'flex',gap:'8px',overflowX:'auto'}},calExes.map(ex=>h('a',{key:ex.id||ex.n,href:ex.url,target:'_blank',rel:'noreferrer',style:{minWidth:'130px',padding:'9px',background:'#f5f5f5',borderRadius:'8px',textDecoration:'none',color:'#222',fontSize:'11px'}},ex.n)))),
 
@@ -633,7 +666,7 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
           conceptLine(roleText(w.role),{fontWeight:'800',color:w.role==='P'?'#B91C1C':w.role==='N'?'#0369A1':'#666'}),
           ex.m&&conceptLine(ex.m),
           ex.url&&h('div',{style:{padding:'3px 0'}},h('button',{onClick:()=>setTut(tut===exName?null:exName),style:{background:'none',border:'none',padding:0,color:'#777',textDecoration:'underline',fontSize:'11px'}},tut===exName?'Cerrar tutorial':'Ver tutorial')),
-          !isViewingPast&&!isViewingFuture&&getEquivs(w).length>0&&h('div',{style:{padding:'3px 0'}},h('button',{onClick:()=>setExEquiv(w),style:{background:'none',border:'none',padding:0,color:AC,fontWeight:'800',fontSize:'11px'}},'≡ Equiv.')),
+          !isViewingPast&&!isViewingFuture&&getEquivs(w).length>0&&h('div',{style:{padding:'3px 0'}},h('button',{onClick:()=>setExEquiv(w),style:{background:'none',border:'none',padding:0,color:AC,fontWeight:'800',fontSize:'11px'}},'Cambiar ejercicio')),
           pr&&conceptLine('Anterior: '+pr.reps+' × '+pr.kg+' kg',{color:G,fontWeight:'800'})
         );
 
@@ -726,13 +759,13 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
             errorKg&&h('div',{role:'status',style:{color:'#B42318'}},errorKg)
           );
           if(block==='variable')return h('div',null,approxRows(displayKg,block),h('p',null,nSeries+' series · '+ex.low+'–'+ex.hi+' reps'),
-            h('small',null,'Si faltan kg en una serie posterior, revisá las reps anteriores y decidí si mantenés o bajás la carga.'),
+            h('small',null,'Si con la misma carga quedarías por debajo del rango de reps, podés bajar el peso. Anotá lo que realmente hiciste.'),
             isViewingFuture?null:seriesFields);
           return h('div',null,
             approxRows(displayKg,block),
             h('div',{style:{background:'#FFF7ED',border:'1px solid #FED7AA',borderRadius:'9px',padding:'10px',marginBottom:'8px'}},
               h('div',{style:{fontSize:'13px',fontWeight:'900',color:'#9A3412'}},'Pauta: '+nSeries+' '+(nSeries===1?'serie':'series')+' × '+fixedRep+' reps'),
-              h('div',{style:{fontSize:'11px',color:'#B45309',marginTop:'2px'}},'Usá el kg más alto que te permita completar la pauta con buena técnica.'),
+              h('div',{style:{fontSize:'11px',color:'#B45309',marginTop:'2px'}},'Elegí una carga con la que puedas completar todas las series con buena técnica.'),
               technique&&h('div',{style:{marginTop:'9px',paddingTop:'9px',borderTop:'1px solid #FED7AA'}},
                 h('div',{style:{fontSize:'11px',fontWeight:'800',color:'#7C2D12',marginBottom:'7px'}},'Técnica de intensidad'),
                 h('div',{style:{display:'flex',gap:'6px',flexWrap:'wrap'}},TECNICAS_INTENSIDAD.map(t=>{const sel=getIntensityTech(w)===t.n;return h('button',{key:t.id,'aria-pressed':sel,disabled:isReadOnly||isViewingPast,onClick:()=>setIntensityTech(w,sel?'':t.n),style:{padding:'6px 9px',borderRadius:'999px',border:'1px solid '+(sel?'#7C2D12':'#FED7AA'),background:sel?'#7C2D12':'#fff',color:sel?'#fff':'#9A3412',fontSize:'10px',fontWeight:'800',cursor:isReadOnly?'default':'pointer'}},t.n);})),
@@ -740,7 +773,7 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
               )
             ),
             isViewingFuture
-              ?h('div',{style:{fontSize:'11px',color:'#64748B',padding:'7px 0'}},projectedKg!=null?'Carga prevista para esta semana: '+projectedKg+' kg. Se aplicará a sessKg cuando el calendario llegue a S'+wk.num+'.':'La carga de esta semana todavía depende del cumplimiento de la semana anterior.')
+              ?h('div',{style:{fontSize:'11px',color:'#64748B',padding:'7px 0'}},projectedKg!=null?'Carga prevista: '+projectedKg+' kg. Se aplicará al empezar esta semana.':'La carga de esta semana todavía depende del cumplimiento de la semana anterior.')
               :h('div',null,
                   h('div',{style:{fontSize:'12px',fontWeight:'700',color:'#444',marginBottom:'7px'}},'¿Completaste '+nSeries+'×'+fixedRep+(technique&&getIntensityTech(w)?' + '+getIntensityTech(w):'')+' con buena técnica?'),
                   !isViewingPast&&estado&&Number.isFinite(curKg)&&h('div',{style:{fontSize:'11px',color:'#777',marginBottom:'7px'}},estado==='si'&&curKg>0?'Próxima semana: '+increasedLoad(curKg)+' kg':'Próxima semana: mantener '+curKg+' kg'),
@@ -750,7 +783,8 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
                         h('button',{onClick:()=>setEstado('si'),'aria-pressed':estado==='si',style:{flex:1,padding:'8px',borderRadius:'8px',border:'1px solid '+(estado==='si'?G:'#ddd'),background:estado==='si'?G:'#fff',color:estado==='si'?'#fff':'#666',fontWeight:'800'}},'Cumplí'),
                         h('button',{onClick:()=>setEstado('no'),'aria-pressed':estado==='no',style:{flex:1,padding:'8px',borderRadius:'8px',border:'1px solid '+(estado==='no'?R:'#ddd'),background:estado==='no'?'#FEF2F2':'#fff',color:estado==='no'?'#B91C1C':'#666',fontWeight:'800'}},'No cumplí')
                       ),
-                  estado==='no'&&seriesFields
+                  estado==='no'&&h('div',null,
+                    h('p',{style:{fontSize:11,color:'#555',marginTop:6}},'Ingresá los kilos y las reps que realmente hiciste.'),seriesFields)
                 )
           );
         };
@@ -832,24 +866,34 @@ function Dashboard({user,hist,exes,rutinas,split}){
 
 // ── CÓMO FUNCIONA ─────────────────────────────────────────────────────
 function HowWorks({blockCfg,split,wk}){
-  const slots=blockCfg.block==='fijo'?[
-    ['Protocolo fijo','Cargá los kg de trabajo y marcá Cumplí si hiciste las tres series con las reps pautadas. Si marcás No cumplí, anotá los kg y las reps reales de cada serie.'],
-    ['Próxima semana','Con Cumplí, la carga sugerida sube 5%. Con No cumplí, se mantiene.']
-  ]:blockCfg.block==='variable'?[
-    ['Protocolo variable','Registrá los kg y las reps reales de cada serie. La cantidad de series se mantiene durante el bloque.'],
-    ['Próxima semana','Si las reps de la primera efectiva superan el techo del rango, la carga sugerida sube 5%.']
-  ]:[
-    ['Cómo registrar','Cargá el peso que realmente usaste y completá la pauta indicada. Al terminar, marcá Cumplí o No cumplí. La app guarda esa exposición y prepara la siguiente.'],
-    ['Cómo progresa la carga','Cumplí → la próxima exposición sube 5%. No cumplí → mantiene la misma carga. El peso nunca cambia en la semana que estás registrando: el ajuste se aplica recién en la siguiente.'],
-    ['Volumen','Los ejercicios prioritarios aumentan progresivamente sus series durante el bloque. Los demás mantienen una dosis estable. La carga progresa según Cumplí / No cumplí.'],
-    ['Intensidad','El volumen se mantiene estable y los ejercicios prioritarios incorporan una técnica de intensidad. La técnica permite extender el esfuerzo sin agregar más series.'],
-    ['Fuerza','El ejercicio principal sigue un protocolo propio: test inicial en S1, trabajo por porcentajes del e1RM inicial entre S2–S7 y retest en S8. Los demás ejercicios continúan con la progresión habitual.']
+  const instructions={
+    fijo:[
+      ['Cómo registrar','Anotá la carga que usaste. Marcá Cumplí si hiciste las tres series con las reps pautadas. Si marcás No cumplí, anotá los kilos y las reps reales de cada serie.'],
+      ['Próxima semana','Con Cumplí, la app sugiere subir la carga un 5%. Con No cumplí, sugiere mantenerla.']
+    ],
+    variable:[
+      ['Cómo registrar','Ingresá los kilos y las reps reales de cada serie. La cantidad de series se mantiene durante el bloque.'],
+      ['Próxima semana','Si en la primera serie de trabajo hacés más reps que el máximo indicado, la app sugiere subir la carga un 5%.']
+    ],
+    volumen:[
+      ['Cómo registrar','Anotá la carga y marcá si completaste las series y reps pautadas.'],
+      ['Series del bloque','Los ejercicios prioritarios aumentan sus series a lo largo del bloque. Los demás mantienen la misma cantidad.']
+    ],
+    intensidad:[
+      ['Cómo registrar','Anotá la carga y marcá si completaste las series y reps pautadas.'],
+      ['Técnica de intensidad','Seguí la técnica indicada en los ejercicios prioritarios. La cantidad de series se mantiene durante el bloque.']
+    ],
+    fuerza:[
+      ['Tu referencia de fuerza','Registrá el test en la semana 1. La app usa esa referencia para sugerir las cargas de las semanas 2 a 7. Volvé a hacer el test en la semana 8.']
+    ]
+  };
+  const slots=[...(instructions[blockCfg.block]||[]),
+    ['Dónde queda guardado','Tu registro queda en este navegador. Usá Guardar progreso para conservar los cambios.']
   ];
   return h('div',null,
     h('div',{style:{...card,background:'#111',color:'#fff'}},
       h('div',{style:{fontSize:'10px',fontWeight:'900',color:AC,textTransform:'uppercase',letterSpacing:'.1em'}},'Cómo funciona'),
-      h('div',{style:{fontSize:'17px',fontWeight:'900',marginTop:'4px'}},'Tu planificación en 8 semanas'),
-      h('div',{style:{fontSize:'11px',color:'rgba(255,255,255,.6)',marginTop:'5px'}},'La estructura ya está definida. Los textos explicativos se cargan después de revisarlos.')
+      h('div',{style:{fontSize:'17px',fontWeight:'900',marginTop:'4px'}},'Tu planificación en 8 semanas')
     ),
     slots.map((x,i)=>h('div',{key:i,style:card},
       h('div',{style:{fontSize:'13px',fontWeight:'900',color:'#111'}},x[0]),
@@ -982,14 +1026,14 @@ function BasicProgress({user,cfg,routines,exes,currentWeek,expired}){
   const max=Math.max(1,...points.map(point=>point.total?.value??0));
   const fmt=value=>new Intl.NumberFormat('es-AR',{maximumFractionDigits:1}).format(value);
   const detail=points[(selectedWeek??currentWeek)-1];
-  const status=point=>point.future?'Futura':!point.total?.evidence?(point.provisional?'En curso · sin registro':'Sin registro'):
-    [point.provisional?'Provisional':'Cerrada',point.total.pending?'Parcial':null].filter(Boolean).join(' · ');
+  const status=point=>point.future?'Futura':!point.total?.evidence?(point.provisional?'Semana en curso · sin registro':'Sin registro'):
+    [point.provisional?'Semana en curso':'Cerrada',point.total.pending?'Registro incompleto':null].filter(Boolean).join(' · ');
   return h('section',{style:card},
     h('h2',{style:{fontSize:18,marginBottom:8}},'Progreso'),
     h('label',{style:{display:'block',fontSize:12,fontWeight:700}},'Ejercicio',
       h('select',{style:{...inp,marginTop:5},value:selected.id,onChange:e=>{setExercise(e.target.value);setSelectedWeek(null);}},
         exercises.map(ex=>h('option',{key:ex.id,value:ex.id},ex.name)))),
-    h('p',{style:{fontSize:12,color:'#555',marginTop:12}},selected.timed?'Tiempo total registrado entre ambos lados (s)':'Tonelaje semanal (kg·reps)'),
+    h('p',{style:{fontSize:12,color:'#555',marginTop:12}},selected.timed?'Segundos acumulados entre ambos lados':'Kilos × repeticiones acumulados en la semana'),
     h('div',{style:{display:'grid',gridTemplateColumns:'repeat(8,minmax(0,1fr))',gap:4,marginTop:8}},
       points.map(point=>{
         const value=point.total?.value;
@@ -1016,9 +1060,8 @@ function BlockFinishedPreview({blockCfg,onCurrent}){
   return h('div',null,
     h('div',{style:{...card,textAlign:'center',padding:'28px 20px'}},
       h('div',{style:{fontSize:'36px',marginBottom:'8px'}},'✓'),
-      h('div',{style:{fontSize:'20px',fontWeight:'900'}},'S9 · Bloque finalizado'),
-      h('div',{style:{fontSize:'12px',color:'#777',lineHeight:1.5,marginTop:'7px'}},'S1–S8 son semanas planificadas. En S9 termina el ciclo y se habilita la elección del próximo bloque.'),
-      h('div',{style:{fontSize:'11px',color:'#999',marginTop:'8px'}},'Esta vista es sólo una previsualización. El nuevo bloque se habilita cuando el calendario llegue a S9.'),
+      h('div',{style:{fontSize:'20px',fontWeight:'900'}},'Fin del bloque'),
+      h('div',{style:{fontSize:'12px',color:'#777',lineHeight:1.5,marginTop:'7px'}},'Tu próximo bloque se habilita al terminar la semana 8.'),
       h('button',{onClick:onCurrent,style:{marginTop:'14px',padding:'9px 14px',borderRadius:'8px',border:'1px solid #ddd',background:'#fff',fontWeight:'800',cursor:'pointer'}},'Volver a semana actual')
     )
   );
@@ -1029,7 +1072,7 @@ function BlockFinished({user,blockCfg,onNext}){
     h('div',{style:{width:'100%',background:'#fff',borderRadius:'18px',padding:'24px',textAlign:'center'}},
       h('div',{style:{fontSize:'44px',marginBottom:'10px'}},'✓'),
       h('div',{style:{fontSize:'22px',fontWeight:'900'}},'Bloque finalizado'),
-      h('div',{style:{fontSize:'13px',color:'#777',lineHeight:1.55,margin:'8px 0 18px'}},(BLOCK_LABELS[blockCfg?.block]||'Bloque')+' · 8 semanas completadas. Tu identidad, cargas, historial y equivalencias quedan guardados.'),
+      h('div',{style:{fontSize:'13px',color:'#777',lineHeight:1.55,margin:'8px 0 18px'}},'Al empezar otro bloque, conservás tu nombre, tus cargas y tus registros en este navegador.'),
       h('button',{onClick:onNext,style:{width:'100%',padding:'14px',border:'none',borderRadius:'10px',background:GRAD,color:'#fff',fontSize:'15px',fontWeight:'900',cursor:'pointer'}},'Elegir próximo bloque')
     )
   );
@@ -1289,8 +1332,8 @@ function App(){
     ),
     h('div',{style:{padding:'14px',paddingBottom:'80px'}},
       loading&&h('div',{style:{...card,textAlign:'center',padding:'28px'}},'⏳ Cargando rutinas...'),
-      isViewingPast&&h('div',{style:{background:'#111',borderRadius:'10px',padding:'10px 12px',color:'#fff',fontSize:'11px',fontWeight:'700',marginBottom:'10px'}},'Semana pasada · editá el dato y tocá Guardar corrección'),
-      isViewingFuture&&h('div',{style:{background:'#EFF6FF',border:'1px solid #BFDBFE',borderRadius:'10px',padding:'10px 12px',color:'#1D4ED8',fontSize:'11px',fontWeight:'700',marginBottom:'10px'}},'👁 Semana futura · plan visible en solo lectura. El calendario habilita el registro cuando llegue.'),
+      isViewingPast&&h('div',{style:{background:'#111',borderRadius:'10px',padding:'10px 12px',color:'#fff',fontSize:'11px',fontWeight:'700',marginBottom:'10px'}},'Semana pasada. Podés editarla y tocar Guardar corrección.'),
+      isViewingFuture&&h('div',{style:{background:'#EFF6FF',border:'1px solid #BFDBFE',borderRadius:'10px',padding:'10px 12px',color:'#1D4ED8',fontSize:'11px',fontWeight:'700',marginBottom:'10px'}},'Semana futura. Podés ver la rutina y registrar cuando empiece.'),
       !loading&&tab==='p'&&h(BasicProgress,{user,cfg:blockCfg,routines:rutinas,exes,currentWeek:currentBlockWeek,expired:blockExpired}),
       !loading&&wk.num===9&&tab!=='p'&&h(BlockFinishedPreview,{blockCfg,onCurrent:goToCurrent}),
       !loading&&wk.num!==9&&tab==='d'&&h(HowWorks,{blockCfg,split,wk}),
