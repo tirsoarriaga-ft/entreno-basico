@@ -12,6 +12,37 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 button,input,select{font-family:inherit;outline:none}
 @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 input:focus,textarea:focus,select:focus{border-color:#E8541A!important;box-shadow:0 0 0 3px rgba(232,84,26,0.12)!important}
+.basic-training{color:#f4f4f5}
+.basic-training-panel{background:#202124;border-radius:14px;padding:14px;margin-bottom:10px}
+.basic-session-label,.basic-series-title{color:#dedee3;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.basic-session-options{display:flex;gap:6px;margin-top:8px}
+.basic-session-options button{flex:1;min-width:0;padding:10px 4px;border:1px solid #54545b;border-radius:9px;background:#27282c;color:#e7e7eb;font-size:16px;font-weight:900}
+.basic-session-options button[aria-pressed="true"]{background:#d94310;border-color:#ff8257;color:#fff}
+.basic-warmup-toggle{width:100%;display:flex;justify-content:space-between;border:0;background:transparent;color:inherit;text-align:left;font-size:13px;font-weight:800}
+.basic-warmup-links{margin-top:10px;display:flex;gap:8px;overflow-x:auto}
+.basic-warmup-links a{min-width:130px;padding:9px;background:#2d2e34;border-radius:8px;color:#f0f0f2;text-decoration:none;font-size:12px}
+.basic-exercise+.basic-exercise{border-top:1px solid #404148;margin-top:14px;padding-top:14px}
+.basic-exercise-name{font-size:16px;font-weight:900;margin-bottom:4px;overflow-wrap:anywhere}
+.basic-exercise-meta,.basic-training-hint{color:#c5c5ce;font-size:12px;line-height:1.45}
+.basic-exercise-meta{padding:2px 0}
+.basic-exercise-meta.is-priority,.basic-exercise-action{color:#ff916d}
+.basic-exercise-action{background:none;border:0;padding:0;font-size:12px;font-weight:700;text-align:left}
+.basic-exercise-action.is-tutorial{color:#c5c5ce;text-decoration:underline}
+.basic-approx,.basic-protocol,.basic-series-card{border-radius:10px;background:#2a2b30;padding:10px}
+.basic-approx{color:#dddde5;font-size:12px;line-height:1.55;margin-bottom:8px}
+.basic-training-dose{font-size:13px;font-weight:800;margin-bottom:5px}
+.basic-series-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.basic-series-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}
+.basic-series-field{display:block;color:#c5c5ce;font-size:11px;min-width:0}
+.basic-series-field input{display:block;width:100%;margin-top:4px;border:1px solid #55565e;border-radius:9px;background:#202124;color:#f4f4f5;padding:8px 3px;font-size:16px;font-weight:800;text-align:center}
+.basic-series-field input::placeholder{color:#aeafb9;opacity:1}
+.basic-protocol-actions{display:flex;gap:7px;margin:9px 0}
+.basic-protocol-actions button{flex:1;padding:8px;border:1px solid #5e6069;border-radius:8px;background:#24252a;color:#f3f3f5;font-weight:800}
+.basic-protocol-actions button[data-state="si"][aria-pressed="true"]{background:#124a3a;border-color:#73cfae;color:#def8ee}
+.basic-protocol-actions button[data-state="no"][aria-pressed="true"]{background:#502a2a;border-color:#ef9d9d;color:#ffe3e3}
+.basic-training-error{margin-top:8px;color:#ffb3b3;font-size:12px}
+.basic-training button:focus-visible{outline:2px solid #ff916d;outline-offset:2px}
+@media(max-width:340px){.basic-series-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -534,13 +565,11 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
     const fam=_norm(ex.forceFamily||'');const n=_norm(ex.n||'');
     return ['sentadilla','peso muerto','banco plano','dominada','dominadas'].some(x=>fam.includes(x)||n.includes(x));
   };
-  const approxRows=(baseKg,mode)=>{
-    const kg=parseFloat(baseKg)||0;if(kg<=0)return null;
-    const a1=roundForce(kg*.50),a2=roundForce(kg*.75);
-    return h('div',{style:{marginBottom:'8px'}},
-      h('p',{style:{fontSize:11,color:'#555'}},'Usá estas series para preparar la carga. Registrá abajo las series de trabajo.'),
-      h('div',{style:{display:'flex',justifyContent:'space-between',padding:'6px 0',borderBottom:'1px solid #eee',fontSize:'11px'}},h('span',{style:{fontWeight:'800',color:'#666'}},'Aproximación 1'),h('span',null,'12 reps · '+a1+' kg')),
-      h('div',{style:{display:'flex',justifyContent:'space-between',padding:'6px 0',fontSize:'11px'}},h('span',{style:{fontWeight:'800',color:'#666'}},'Aproximación 2'),h('span',null,'6 reps · '+a2+' kg'))
+  const approxRows=baseKg=>{
+    const kg=parseFloat(baseKg)||0;
+    return h('div',{className:'basic-approx'},
+      h('div',null,'Aproximación 1 · 12 reps · 50%'+(kg>0?' · '+roundForce(kg*.50)+' kg':'')),
+      h('div',null,'Aproximación 2 · 6 reps · 75%'+(kg>0?' · '+roundForce(kg*.75)+' kg':''))
     );
   };
   const forceKey=w=>{
@@ -602,15 +631,15 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
       ?`Intensidad · S${blockWeek}/8 · volumen estable · P con técnica predefinida`
       :`Fuerza · S${blockWeek}/8 · Ejercicio 1 con protocolo porcentual · resto hipertrofia`;
 
-  return h('div',null,
+  return h('div',{className:'basic-training'},
     exEquiv&&h('div',{onClick:()=>setExEquiv(null),style:{position:'fixed',inset:0,background:'rgba(0,0,0,.6)',zIndex:100,display:'flex',alignItems:'flex-end'}},
-      h('div',{onClick:e=>e.stopPropagation(),style:{background:'#fff',borderRadius:'20px 20px 0 0',width:'100%',maxWidth:'480px',margin:'0 auto',padding:'20px 16px 36px',maxHeight:'70vh',overflowY:'auto'}},
+      h('div',{onClick:e=>e.stopPropagation(),style:{background:'#fff',color:'#111',borderRadius:'20px 20px 0 0',width:'100%',maxWidth:'480px',margin:'0 auto',padding:'20px 16px 36px',maxHeight:'70vh',overflowY:'auto'}},
         h('div',{style:{fontSize:'11px',fontWeight:'800',color:'#888',textTransform:'uppercase',letterSpacing:'.08em'}},'Equivalentes · '+roleText(exEquiv.role)),
         h('div',{style:{fontSize:'17px',fontWeight:'900',margin:'5px 0 14px'}},'¿No podés hacer '+exEquiv.ex.n+'?'),
         getEquivs(exEquiv).length===0?h('div',{style:{padding:'16px',color:'#999',fontSize:'12px'}},'No encontramos otro ejercicio para este lugar de la sesión.'):
         getEquivs(exEquiv).map((e,i,arr)=>h('div',{key:e.id||e.n,style:{padding:'11px 0',borderBottom:i<arr.length-1?'1px solid #eee':'none'}},
           h('div',{style:{fontWeight:'800',fontSize:'14px'}},e.n),
-          h('div',{style:{fontSize:'11px',color:'#888',margin:'3px 0 8px'}},e.m+' · '+(e.timed?'15–45 s por lado':e.low+'–'+e.hi+' reps')),
+          h('div',{style:{fontSize:'11px',color:'#888',margin:'3px 0 8px'}},e.m+(e.timed?' · 15–45 s por lado':'')),
           h('div',{style:{display:'flex',gap:'6px'}},
             h('button',{onClick:()=>{swapToday(exEquiv.origName,e.n);setExEquiv(null);},style:{flex:1,padding:'8px',borderRadius:'8px',border:`1px solid ${AC}`,background:'#fff',color:AC,fontWeight:'700'}},'Solo esta semana'),
             h('button',{onClick:()=>{permanentReplace(exEquiv,e);setExEquiv(null);},style:{flex:1,padding:'8px',borderRadius:'8px',border:'none',background:'#111',color:'#fff',fontWeight:'800'}},'Dejar en mi rutina')
@@ -619,14 +648,21 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
       )
     ),
 
-    h('div',{style:{...card,background:'#111',color:'#fff'}},
-      h('div',{style:{fontSize:'11px',fontWeight:'900',color:AC,textTransform:'uppercase',letterSpacing:'.08em'}},BLOCK_LABELS[block]+' · Semana '+blockWeek+'/8'),
+    h('div',{className:'basic-training-panel'},
+      h('div',{style:{fontSize:'11px',fontWeight:'900',color:'#ff916d',textTransform:'uppercase',letterSpacing:'.08em'}},BLOCK_LABELS[block]+' · Semana '+blockWeek+'/8'),
       h('div',{style:{fontSize:'12px',color:'rgba(255,255,255,.68)',marginTop:'5px',lineHeight:1.5}},blockHint)
     ),
 
-    h('div',{style:card},h('div',{style:lbl},'Elegí la sesión'),h('div',{style:{display:'flex',gap:'6px'}},sesiones.map(s=>h('button',{key:s,onClick:()=>setActiveSess(s),style:{flex:1,padding:'10px 4px',fontSize:'16px',fontWeight:'900',borderRadius:'9px',border:`2px solid ${activeSess===s?AC:'rgba(0,0,0,.1)'}`,background:activeSess===s?AC+'12':'#fff',color:activeSess===s?AC:'#888'}},s)))),
+    h('div',{className:'basic-training-panel'},
+      h('div',{className:'basic-session-label'},'Elegí la sesión'),
+      h('div',{className:'basic-session-options'},sesiones.map(s=>h('button',{key:s,onClick:()=>setActiveSess(s),'aria-pressed':activeSess===s},s)))
+    ),
+    calExes.length>0&&h('div',{className:'basic-training-panel'},
+      h('button',{className:'basic-warmup-toggle',onClick:()=>setCalOpen(o=>!o),'aria-expanded':calOpen},'🔥 Calentamiento',h('span',{'aria-hidden':true},calOpen?'▲':'▼')),
+      calOpen&&h('div',{className:'basic-warmup-links'},calExes.map(ex=>h('a',{key:ex.id||ex.n,href:ex.url,target:'_blank',rel:'noreferrer'},ex.n)))
+    ),
 
-    calExes.length>0&&h('div',{style:card},h('div',{onClick:()=>setCalOpen(o=>!o),style:{display:'flex',justifyContent:'space-between',cursor:'pointer'}},h('div',{style:{fontWeight:'800',fontSize:'13px'}},'🔥 Calentamiento'),h('span',null,calOpen?'▲':'▼')),calOpen&&h('div',{style:{marginTop:'10px',display:'flex',gap:'8px',overflowX:'auto'}},calExes.map(ex=>h('a',{key:ex.id||ex.n,href:ex.url,target:'_blank',rel:'noreferrer',style:{minWidth:'130px',padding:'9px',background:'#f5f5f5',borderRadius:'8px',textDecoration:'none',color:'#222',fontSize:'11px'}},ex.n)))),
+    errorKg&&h('div',{role:'status',className:'basic-training-error'},errorKg),
 
     sessExes.map((group,gi)=>{
       const isBiserie=group.length>1;
@@ -643,31 +679,16 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
           if(next==='si'&&!isViewingPast&&curKg!=null&&!Object.hasOwn(sessionKg,key)&&!setKgForEx(exName,key,curKg))return;
           if(!writeWeekMeta('protoConf',protoConfKey,{...protoConf,[activeSess]:{...(protoConf[activeSess]||{}),[slotKey]:next}},setProtoConf))return;
           // Cumplí/No cumplí define la carga de la próxima semana, sin tocar la ejecución actual.
-          if(!(block==='fuerza'&&w.pos===1))writeNextLoad(slotKey,exName,next,curKg);
+          if(!(block==='fuerza'&&w.pos===1))writeNextLoad(slotKey,exName,next,next==='no'?(curKg??partial[slotKey]?.[0]?.kg):curKg);
           setSaved(false);
         };
-        const kgBox=(ex.timed||block==='fuerza'&&w.pos===1)?null:h('div',{style:{textAlign:'right'}},
-          !isReadOnly
-            ?h('label',{style:{fontSize:'11px',fontWeight:800}},'Carga (kg)',
-                h('input',{key:[wk.id,key].join('|'),type:'text',inputMode:'decimal',
-                  defaultValue:curKg??'',placeholder:'Ej. 22,5',onChange:e=>doSaveKg(exName,key,e.target.value,kg=>{if(estado)writeNextLoad(slotKey,exName,estado,kg);}),
-                  onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}},
-                  style:{display:'block',width:'80px',padding:'6px',fontSize:'18px',fontWeight:800,textAlign:'center',border:`2px solid ${G}`,borderRadius:'7px'}}))
-            :h('div',null,h('div',{style:{fontSize:'21px',fontWeight:900}},(displayKg??'—')+' kg'),
-                isViewingFuture&&projectedKg!=null&&h('small',null,'Carga prevista')),
-          errorKg&&h('div',{role:'status',style:{color:'#B42318',fontSize:'10px'}},errorKg)
-        );
-        const conceptLine=(content,style={})=>h('div',{style:{padding:'3px 0',fontSize:'11px',color:'#666',...style}},content);
         const header=h('div',{style:{marginBottom:'10px'}},
-          h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',marginBottom:'5px'}},
-            h('div',{style:{fontWeight:'900',fontSize:'15px',paddingTop:'2px',flex:1}},exName),
-            kgBox&&h('div',{style:{flexShrink:0}},kgBox)
-          ),
-          conceptLine(roleText(w.role),{fontWeight:'800',color:w.role==='P'?'#B91C1C':w.role==='N'?'#0369A1':'#666'}),
-          ex.m&&conceptLine(ex.m),
-          ex.url&&h('div',{style:{padding:'3px 0'}},h('button',{onClick:()=>setTut(tut===exName?null:exName),style:{background:'none',border:'none',padding:0,color:'#777',textDecoration:'underline',fontSize:'11px'}},tut===exName?'Cerrar tutorial':'Ver tutorial')),
-          !isViewingPast&&!isViewingFuture&&getEquivs(w).length>0&&h('div',{style:{padding:'3px 0'}},h('button',{onClick:()=>setExEquiv(w),style:{background:'none',border:'none',padding:0,color:AC,fontWeight:'800',fontSize:'11px'}},'Cambiar ejercicio')),
-          pr&&conceptLine('Anterior: '+pr.reps+' × '+pr.kg+' kg',{color:G,fontWeight:'800'})
+          h('div',{className:'basic-exercise-name'},exName),
+          h('div',{className:'basic-exercise-meta'+(w.role==='P'?' is-priority':''),style:{fontWeight:800}},roleText(w.role)),
+          ex.m&&h('div',{className:'basic-exercise-meta'},ex.m),
+          ex.url&&h('div',null,h('button',{className:'basic-exercise-action is-tutorial',onClick:()=>setTut(tut===exName?null:exName)},tut===exName?'Cerrar tutorial':'Ver tutorial')),
+          !isViewingPast&&!isViewingFuture&&getEquivs(w).length>0&&h('div',null,h('button',{className:'basic-exercise-action',onClick:()=>setExEquiv(w)},'Cambiar ejercicio')),
+          pr&&h('div',{className:'basic-exercise-meta',style:{color:'#93dbc3'}},'Anterior: '+pr.reps+' × '+pr.kg+' kg')
         );
 
         const forceMain=()=>{
@@ -733,65 +754,80 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
             if(number===undefined){setErrorKg('Ingresá un número válido.');return;}
             const series=Array.from({length:nSeries},(_,i)=>i===index?{...performed[i],[field]:number}:performed[i]||{});
             if(!writeWeekMeta('partial',partialKey,{...partial,[slotKey]:series},setPartial))return;
-            if(!ex.timed&&block==='variable'&&index===0){
-              const first=series[0];
-              writeNextLoad(slotKey,exName,first.kg!=null&&first.reps>0?(first.reps>ex.hi?'si':'no'):'',first.kg);
-            }
             setErrorKg('');
+            if(ex.timed||index!==0)return;
+            const first=series[0];
+            if(block==='variable'){
+              if(field==='kg'&&!isViewingPast&&first.kg!=null&&getKg(exName,key)!==first.kg)setKgForEx(exName,key,first.kg);
+              writeNextLoad(slotKey,exName,first.kg!=null&&first.reps>0?(first.reps>ex.hi?'si':'no'):'',first.kg);
+            }else if(estado==='no'&&curKg==null&&field==='kg'){
+              writeNextLoad(slotKey,exName,'no',first.kg);
+            }
           };
-          const seriesFields=h('fieldset',{key:slotKey,style:{marginTop:'8px'}},
-                    h('legend',null,'Series hechas · kg y reps reales'),
-                    Array.from({length:nSeries},(_,i)=>h('div',{key:i,style:{display:'flex',alignItems:'center',gap:6,marginTop:4}},
-                      h('span',null,'Serie '+(i+1)),
-                      h('input',{type:'text',inputMode:'decimal','aria-label':'Kg serie '+(i+1),placeholder:'kg',defaultValue:performed[i]?.kg??'',onChange:e=>updateSeries(i,'kg',e.target.value),style:{...inp,width:'75px'}}),
-                      h('input',{type:'text',inputMode:'numeric','aria-label':'Reps serie '+(i+1),placeholder:'reps',defaultValue:performed[i]?.reps??'',onChange:e=>updateSeries(i,'reps',e.target.value),style:{...inp,width:'75px'}})
-                    ))
-                  );
-          if(ex.timed)return h('div',null,
-            h('p',null,nSeries+' '+(nSeries===1?'serie':'series')+' · 15–45 s por lado'),
-            !isReadOnly&&h('fieldset',{key:slotKey,style:{marginTop:8}},
-              h('legend',null,'Segundos reales por lado'),
-              Array.from({length:nSeries},(_,i)=>h('div',{key:i,style:{display:'flex',alignItems:'center',gap:6,marginTop:4}},
-                h('span',null,'Serie '+(i+1)),
-                ['Izq.','Der.'].map((side,j)=>{const field=j?'rightSeconds':'leftSeconds';return h('input',{key:field,type:'text',inputMode:'numeric','aria-label':side+' segundos serie '+(i+1),placeholder:side+' (s)',defaultValue:performed[i]?.[field]??'',onChange:e=>updateSeries(i,field,e.target.value),style:{...inp,width:'75px'}});})
-              ))
-            ),
-            errorKg&&h('div',{role:'status',style:{color:'#B42318'}},errorKg)
+          const seriesField=(label,field,i,inputMode,placeholder)=>h('label',{key:field,className:'basic-series-field'},label,
+            h('input',{type:'text',inputMode,'aria-label':label+' serie '+(i+1),placeholder,
+              defaultValue:performed[i]?.[field]??'',onChange:e=>updateSeries(i,field,e.target.value)})
           );
-          if(block==='variable')return h('div',null,approxRows(displayKg,block),h('p',null,nSeries+' series · '+ex.low+'–'+ex.hi+' reps'),
-            h('small',null,'Si con la misma carga quedarías por debajo del rango de reps, podés bajar el peso. Anotá lo que realmente hiciste.'),
-            isViewingFuture?null:seriesFields);
+          const seriesFields=h('div',{key:slotKey,className:'basic-series-grid'},
+            Array.from({length:nSeries},(_,i)=>h('div',{key:i,className:'basic-series-card'},
+              h('div',{className:'basic-series-title'},'Serie efectiva '+(i+1)),
+              h('div',{className:'basic-series-fields'},ex.timed
+                ?[seriesField('Izq. (s)','leftSeconds',i,'numeric','s'),seriesField('Der. (s)','rightSeconds',i,'numeric','s')]
+                :[seriesField('Kg reales','kg',i,'decimal','kg'),seriesField('Reps','reps',i,'numeric','reps')]),
+              block==='variable'&&!ex.timed&&i===0&&performed[0]?.kg==null&&displayKg!=null&&h('div',{className:'basic-training-hint'},'Carga de referencia: '+displayKg+' kg')
+            ))
+          );
+          if(ex.timed)return h('div',null,
+            h('p',{className:'basic-training-dose'},nSeries+' '+(nSeries===1?'serie':'series')+' · 15–45 s por lado'),
+            !isReadOnly&&seriesFields
+          );
+          if(block==='variable')return h('div',null,
+            approxRows(performed[0]?.kg??displayKg),
+            h('p',{className:'basic-training-dose'},nSeries+' '+(nSeries===1?'serie':'series')),
+            isViewingFuture
+              ?displayKg!=null&&h('p',{className:'basic-training-hint'},(projectedKg!=null?'Carga prevista: ':'Carga de referencia: ')+displayKg+' kg')
+              :seriesFields
+          );
           return h('div',null,
-            approxRows(displayKg,block),
-            h('div',{style:{background:'#FFF7ED',border:'1px solid #FED7AA',borderRadius:'9px',padding:'10px',marginBottom:'8px'}},
-              h('div',{style:{fontSize:'13px',fontWeight:'900',color:'#9A3412'}},'Pauta: '+nSeries+' '+(nSeries===1?'serie':'series')+' × '+fixedRep+' reps'),
-              h('div',{style:{fontSize:'11px',color:'#B45309',marginTop:'2px'}},'Elegí una carga con la que puedas completar todas las series con buena técnica.'),
+            approxRows(estado==='no'?(performed[0]?.kg??displayKg):displayKg),
+            h('div',{className:'basic-protocol'},
+              h('div',{className:'basic-training-dose'},'Pauta: '+nSeries+' '+(nSeries===1?'serie':'series')+' × '+fixedRep+' reps'),
+              h('div',{className:'basic-training-hint'},'Elegí una carga con la que puedas completar todas las series con buena técnica.'),
               technique&&h('div',{style:{marginTop:'9px',paddingTop:'9px',borderTop:'1px solid #FED7AA'}},
                 h('div',{style:{fontSize:'11px',fontWeight:'800',color:'#7C2D12',marginBottom:'7px'}},'Técnica de intensidad'),
                 h('div',{style:{display:'flex',gap:'6px',flexWrap:'wrap'}},TECNICAS_INTENSIDAD.map(t=>{const sel=getIntensityTech(w)===t.n;return h('button',{key:t.id,'aria-pressed':sel,disabled:isReadOnly||isViewingPast,onClick:()=>setIntensityTech(w,sel?'':t.n),style:{padding:'6px 9px',borderRadius:'999px',border:'1px solid '+(sel?'#7C2D12':'#FED7AA'),background:sel?'#7C2D12':'#fff',color:sel?'#fff':'#9A3412',fontSize:'10px',fontWeight:'800',cursor:isReadOnly?'default':'pointer'}},t.n);})),
                 (function(){const chosen=TECNICAS_INTENSIDAD.find(t=>t.n===getIntensityTech(w));return chosen?h('div',{style:{fontSize:'11px',color:'#7C2D12',lineHeight:1.45,marginTop:'7px'}},chosen.d):h('div',{style:{fontSize:'11px',color:'#B45309',marginTop:'7px'}},'Elegí una técnica para este ejercicio.');})()
-              )
+              ),
+              isViewingFuture
+                ?h('div',{className:'basic-training-hint',style:{marginTop:7}},projectedKg!=null?'Carga prevista: '+projectedKg+' kg. Se aplicará al empezar esta semana.':'La carga de esta semana todavía depende del cumplimiento de la semana anterior.')
+                :h(React.Fragment,null,
+                    h('div',{className:'basic-training-hint',style:{marginTop:7}},'¿Completaste '+nSeries+'×'+fixedRep+(technique&&getIntensityTech(w)?' + '+getIntensityTech(w):'')+' con buena técnica?'),
+                    h('div',{className:'basic-protocol-actions'},
+                      h('button',{onClick:()=>setEstado('si'),'aria-pressed':estado==='si','data-state':'si'},'Cumplí'),
+                      h('button',{onClick:()=>setEstado('no'),'aria-pressed':estado==='no','data-state':'no'},'No cumplí')
+                    ),
+                    estado!=='no'&&h('div',{className:'basic-series-fields'},
+                      h('label',{className:'basic-series-field'},'Kg usados en el protocolo',
+                        h('input',{key:[wk.id,key].join('|'),type:'text',inputMode:'decimal',defaultValue:curKg??'',placeholder:'kg',
+                          onChange:e=>doSaveKg(exName,key,e.target.value,kg=>{if(estado)writeNextLoad(slotKey,exName,estado,kg);}),
+                          onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}})
+                      )
+                    ),
+                    !isViewingPast&&estado&&Number.isFinite(curKg??(estado==='no'?performed[0]?.kg:null))&&h('div',{className:'basic-training-hint',style:{marginTop:6}},estado==='si'&&curKg>0
+                      ?'Próxima semana: '+increasedLoad(curKg)+' kg'
+                      :'Próxima semana: mantener '+(curKg??performed[0]?.kg)+' kg')
+                  )
             ),
-            isViewingFuture
-              ?h('div',{style:{fontSize:'11px',color:'#64748B',padding:'7px 0'}},projectedKg!=null?'Carga prevista: '+projectedKg+' kg. Se aplicará al empezar esta semana.':'La carga de esta semana todavía depende del cumplimiento de la semana anterior.')
-              :h('div',null,
-                  h('div',{style:{fontSize:'12px',fontWeight:'700',color:'#444',marginBottom:'7px'}},'¿Completaste '+nSeries+'×'+fixedRep+(technique&&getIntensityTech(w)?' + '+getIntensityTech(w):'')+' con buena técnica?'),
-                  !isViewingPast&&estado&&Number.isFinite(curKg)&&h('div',{style:{fontSize:'11px',color:'#777',marginBottom:'7px'}},estado==='si'&&curKg>0?'Próxima semana: '+increasedLoad(curKg)+' kg':'Próxima semana: mantener '+curKg+' kg'),
-                  isViewingFuture
-                    ?h('div',{style:{fontSize:'12px',fontWeight:'800',color:estado==='si'?G:estado==='no'?R:'#999'}},estado==='si'?'✓ Cumplí':estado==='no'?'No cumplí':'Sin registro')
-                    :h('div',{style:{display:'flex',gap:'7px'}},
-                        h('button',{onClick:()=>setEstado('si'),'aria-pressed':estado==='si',style:{flex:1,padding:'8px',borderRadius:'8px',border:'1px solid '+(estado==='si'?G:'#ddd'),background:estado==='si'?G:'#fff',color:estado==='si'?'#fff':'#666',fontWeight:'800'}},'Cumplí'),
-                        h('button',{onClick:()=>setEstado('no'),'aria-pressed':estado==='no',style:{flex:1,padding:'8px',borderRadius:'8px',border:'1px solid '+(estado==='no'?R:'#ddd'),background:estado==='no'?'#FEF2F2':'#fff',color:estado==='no'?'#B91C1C':'#666',fontWeight:'800'}},'No cumplí')
-                      ),
-                  estado==='no'&&h('div',null,
-                    h('p',{style:{fontSize:11,color:'#555',marginTop:6}},'Ingresá los kilos y las reps que realmente hiciste.'),seriesFields)
-                )
+            estado==='no'&&!isViewingFuture&&h('div',null,
+              h('p',{className:'basic-training-hint',style:{marginTop:8}},'Ingresá los kilos y las reps que realmente hiciste.'),
+              seriesFields
+            )
           );
         };
 
-        return h('div',{key:(w.origId||w.origName)+'-'+activeSess},header,tut===exName&&ex.url&&h('div',{style:{background:'#EBF4FF',borderRadius:'8px',padding:'9px',marginBottom:'8px'}},h('a',{href:ex.url,target:'_blank',rel:'noreferrer',style:{color:B,fontSize:'12px',fontWeight:'700',textDecoration:'none'}},'▶ Ver tutorial')),block==='fuerza'&&w.pos===1?forceMain():normalDose());
+        return h('div',{key:(w.origId||w.origName)+'-'+activeSess,className:'basic-exercise'},header,tut===exName&&ex.url&&h('div',{style:{background:'#EBF4FF',borderRadius:'8px',padding:'9px',marginBottom:'8px'}},h('a',{href:ex.url,target:'_blank',rel:'noreferrer',style:{color:B,fontSize:'12px',fontWeight:'700',textDecoration:'none'}},'▶ Ver tutorial')),block==='fuerza'&&w.pos===1?forceMain():normalDose());
       };
-      return h('div',{key:'g'+gi,style:card},isBiserie&&h('div',{style:{fontSize:'10px',fontWeight:'900',color:'#999',letterSpacing:'.1em',textAlign:'center',marginBottom:'10px'}},group.length>2?'SERIE GIGANTE':'BISERIE'),group.map(renderCard));
+      return h('div',{key:'g'+gi,className:'basic-training-panel'},isBiserie&&h('div',{style:{fontSize:'10px',fontWeight:'900',color:'#999',letterSpacing:'.1em',textAlign:'center',marginBottom:'10px'}},group.length>2?'SERIE GIGANTE':'BISERIE'),group.map(renderCard));
     })
   );
 }
@@ -1312,7 +1348,7 @@ function App(){
   if(!blockCfg)return h(Onboarding,{user,onDone:startBlock});
   if(blockExpired&&wk.num===9)return h(BlockFinished,{user,blockCfg,onNext:chooseNextBlock});
 
-  return h('div',{style:{maxWidth:'480px',margin:'0 auto',background:'#F0EFED',minHeight:'100vh'}},
+  return h('div',{style:{maxWidth:'480px',margin:'0 auto',background:tab==='t'&&wk.num!==9&&!loading?'#28292e':'#F0EFED',minHeight:'100vh'}},
     h('div',{style:{background:'#0A0A0A',padding:'14px 18px',position:'sticky',top:0,zIndex:10,display:'flex',justifyContent:'space-between',alignItems:'center'}},
       h('div',null,
         h('div',{style:{fontSize:'10px',color:'rgba(255,255,255,.4)',fontWeight:'800',letterSpacing:'.08em',textTransform:'uppercase'}},'Fuerza T · '+(weekPlan.label||SPLIT_LABELS[split]||split)),
