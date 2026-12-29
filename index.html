@@ -158,6 +158,16 @@ body.ft-ui[data-theme="light"]{
 .ft-ui .basic-session-label,.ft-ui .basic-series-title,.ft-ui .basic-series-field{font-size:12px}
 .ft-ui .basic-training-dose{font-size:14px}
 .ft-ui .basic-training-panel{border-radius:var(--ft-card-radius)}
+
+.basic-guide-dialog{position:fixed;inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;width:min(calc(100% - 28px),440px);max-height:calc(100% - 24px);padding:17px 18px;color:#17191c;background:#fff;border:2px solid #e8541a;border-radius:13px;box-shadow:0 8px 28px rgba(0,0,0,.24);overflow:visible}
+.basic-guide-dialog::backdrop{background:rgba(7,13,22,.64)}
+.basic-guide-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;color:#9c3514;font-size:11px;font-weight:800;letter-spacing:.06em}
+.basic-guide-head button{flex:none;width:42px;height:42px;margin:-7px -6px -7px 0;display:grid;place-items:center;border:0;border-radius:8px;background:#faede7;color:#762a13;font-size:26px;line-height:1;cursor:pointer}
+.basic-guide-head button:focus-visible{outline:3px solid #a63c1c;outline-offset:2px}
+.basic-guide-dialog h2{margin:0 0 6px;font-size:20px;line-height:1.2}
+.basic-guide-dialog p{margin:0;font-size:14px;line-height:1.45}
+.basic-guide-example{display:grid;gap:4px;margin-top:12px;padding:10px;background:#f6f2ee;border-radius:7px;font-size:13px}
+.basic-guide-outline{pointer-events:none;outline:3px solid #f77d46;border-radius:9px;box-shadow:0 0 0 2px #fff}
 </style>
 </head>
 <body class="ft-ui" data-theme="dark">
@@ -360,8 +370,8 @@ const BASIC_MIGRATION={
 };
 const BASIC_LEGACY_ID={'3H':'3FB','3M':'3FB','4H':'4TP','4M':'4TP','5H':'5TORSO','5M':'5INFERIOR'};
 const BASIC_PROTOCOLS=[
-  {id:'fijo',label:'Fija',description:'Recomendada si estás empezando'},
-  {id:'variable',label:'Variable',description:'Recomendada si ya conocés tus pesos de trabajo'}
+  {id:'fijo',label:'Series y repeticiones fijas',description:'Empezá con un peso manejable, anotá cuánto usaste y marcá si completaste la pauta con buena técnica. La app usa ese registro para orientarte con la próxima carga.'},
+  {id:'variable',label:'Repeticiones variables',description:'Empezá con un peso conocido para el ejercicio. Después de calentar, hacé las series efectivas hasta que no puedas completar otra repetición con buena técnica. Anotá los kilos y las reps reales por serie.'}
 ];
 const BASIC_PRIORITY_COPY={
   'Equilibrada':'Repartí el trabajo entre torso y piernas.',
@@ -479,6 +489,7 @@ function Onboarding({user,onDone}){
   const [templates,setTemplates]=useState(null);
   const [priority,setPriority]=useState('');
   const [startError,setStartError]=useState('');
+  const [hasReference,setHasReference]=useState(null);
   useEffect(()=>{let alive=true;fetch(SCRIPT_URL+'?action=rutinasbasicas').then(r=>r.json()).then(rows=>{if(alive)setTemplates(Array.isArray(rows)?rows.map(basicTemplate).filter(Boolean):[]);}).catch(()=>{if(alive)setTemplates([]);});return()=>{alive=false;};},[]);
   const fallbackSplits=days===3
     ?[{id:'3FB',label:'Full Body ×3',sub:'Rodilla + cadera + empuje + tracción en cada sesión; slots restantes a prioridades.'}]
@@ -521,6 +532,18 @@ function Onboarding({user,onDone}){
         BASIC_PRIORITY_COPY[x]&&h('div',{style:{fontSize:12,color:'rgba(255,255,255,.65)',marginTop:4}},BASIC_PRIORITY_COPY[x])))
     ),
     step===3&&h('div',{style:{display:'flex',flexDirection:'column',gap:'8px'}},splits.map(s=>h('button',{key:s.id,onClick:()=>chooseSplit(s.id),style:btn(split===s.id)},h('div',{style:{fontSize:'15px',fontWeight:'800'}},s.label),h('div',{style:{fontSize:'11px',color:'rgba(255,255,255,.5)',marginTop:'4px',lineHeight:1.45}},BASIC_SESSION_COPY[s.id]||s.sub)))),
+    step===4&&h('div',{style:{marginBottom:12}},
+      h('p',{style:{fontSize:13,color:'#ddd',lineHeight:1.45}},'Las dos opciones ajustan la carga según tu registro. Elegí según los datos que tengas para empezar y cómo preferís registrar.'),
+      h('p',{style:{fontSize:14,fontWeight:800}},'¿Tenés pesos recientes que puedas usar como referencia?'),
+      h('p',{style:{fontSize:12,color:'#ddd'}},'Pensá si recordás o anotaste qué peso usaste en las últimas dos semanas.'),
+      h('div',{style:{display:'flex',gap:8}},[false,true].map(known=>h('button',{
+        key:String(known),type:'button',style:{...btn(hasReference===known),padding:'8px 10px'},
+        'aria-pressed':hasReference===known,onClick:()=>setHasReference(known)
+      },known?'Sí, tengo una referencia':'Todavía no'))),
+      hasReference!==null&&h('p',{role:'status',style:{fontSize:12,color:'#ddd'}},hasReference
+        ?'Podés elegir las dos. Si preferís anotar kilos y reps por serie, elegí Repeticiones variables.'
+        :'Para encontrar tus cargas, te recomendamos Series y repeticiones fijas.')
+    ),
     step===4&&h('div',{style:{display:'flex',flexDirection:'column',gap:'8px'}},BASIC_PROTOCOLS.map(option=>h('button',{
       key:option.id,onClick:()=>setBlock(option.id),'aria-pressed':block===option.id,style:btn(block===option.id)
     },h('div',{style:{fontSize:'15px',fontWeight:'800'}},option.label),
@@ -763,7 +786,7 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
   };
   const approxRows=baseKg=>{
     const kg=parseFloat(baseKg)||0;
-    return h('div',{className:'basic-approx'},
+    return h('div',{className:'basic-approx','data-basic-guide':calExes.length?undefined:'warmup'},
       h('div',null,'Aproximación 1 · 12 reps · 50%'+(kg>0?' · '+roundForce(kg*.50)+' kg':'')),
       h('div',null,'Aproximación 2 · 6 reps · 75%'+(kg>0?' · '+roundForce(kg*.75)+' kg':''))
     );
@@ -851,10 +874,10 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
 
     h('div',{className:'basic-training-panel'},
       h('div',{className:'basic-session-label'},'Elegí la sesión'),
-      h('div',{className:'basic-session-options'},sesiones.map(s=>h('button',{key:s,onClick:()=>setActiveSess(s),'aria-pressed':activeSess===s},s)))
+      h('div',{className:'basic-session-options','data-basic-guide':'session'},sesiones.map(s=>h('button',{key:s,onClick:()=>setActiveSess(s),'aria-pressed':activeSess===s},s)))
     ),
     calExes.length>0&&h('div',{className:'basic-training-panel'},
-      h('button',{className:'basic-warmup-toggle',onClick:()=>setCalOpen(o=>!o),'aria-expanded':calOpen},'🔥 Calentamiento',h('span',{'aria-hidden':true},calOpen?'▲':'▼')),
+      h('button',{className:'basic-warmup-toggle','data-basic-guide':'warmup',onClick:()=>setCalOpen(o=>!o),'aria-expanded':calOpen},'🔥 Calentamiento',h('span',{'aria-hidden':true},calOpen?'▲':'▼')),
       calOpen&&h('div',{className:'basic-warmup-links'},calExes.map(ex=>h('a',{key:ex.id||ex.n,href:ex.url,target:'_blank',rel:'noreferrer'},ex.n)))
     ),
 
@@ -962,10 +985,11 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
           };
           const seriesField=(label,field,i,inputMode,placeholder)=>h('label',{key:field,className:'basic-series-field'},label,
             h('input',{type:'text',inputMode,'aria-label':label+' serie '+(i+1),placeholder,
+              'data-basic-guide':block==='variable'&&i===0&&!ex.timed?field:undefined,
               defaultValue:performed[i]?.[field]??'',onChange:e=>updateSeries(i,field,e.target.value)})
           );
-          const seriesFields=h('div',{key:slotKey,className:'basic-series-grid'},
-            Array.from({length:nSeries},(_,i)=>h('div',{key:i,className:'basic-series-card'},
+          const seriesFields=h('div',{key:slotKey,className:'basic-series-grid','data-basic-guide':block==='fijo'&&estado==='no'&&!ex.timed?'partial':undefined},
+            Array.from({length:nSeries},(_,i)=>h('div',{key:i,className:'basic-series-card','data-basic-guide':block==='variable'&&!ex.timed&&i===1?'next-set':undefined},
               h('div',{className:'basic-series-title'},'Serie efectiva '+(i+1)),
               h('div',{className:'basic-series-fields'},ex.timed
                 ?[seriesField('Izq. (s)','leftSeconds',i,'numeric','s'),seriesField('Der. (s)','rightSeconds',i,'numeric','s')]
@@ -979,7 +1003,7 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
           );
           if(block==='variable')return h('div',null,
             approxRows(performed[0]?.kg??displayKg),
-            h('p',{className:'basic-training-dose'},nSeries+' '+(nSeries===1?'serie':'series')),
+            h('p',{className:'basic-training-dose','data-basic-guide':'dose'},nSeries+' '+(nSeries===1?'serie':'series')),
             isViewingFuture
               ?displayKg!=null&&h('p',{className:'basic-training-hint'},(projectedKg!=null?'Carga prevista: ':'Carga de referencia: ')+displayKg+' kg')
               :seriesFields
@@ -987,7 +1011,7 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
           return h('div',null,
             approxRows(estado==='no'?(performed[0]?.kg??displayKg):displayKg),
             h('div',{className:'basic-protocol'},
-              h('div',{className:'basic-training-dose'},'Pauta: '+nSeries+' '+(nSeries===1?'serie':'series')+' × '+fixedRep+' reps'),
+              h('div',{className:'basic-training-dose','data-basic-guide':'dose'},'Pauta: '+nSeries+' '+(nSeries===1?'serie':'series')+' × '+fixedRep+' reps'),
               h('div',{className:'basic-training-hint'},'Elegí una carga con la que puedas completar todas las series con buena técnica.'),
               technique&&h('div',{style:{marginTop:'9px',paddingTop:'9px',borderTop:'1px solid #FED7AA'}},
                 h('div',{style:{fontSize:'11px',fontWeight:'800',color:'#7C2D12',marginBottom:'7px'}},'Técnica de intensidad'),
@@ -998,18 +1022,18 @@ function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,
                 ?h('div',{className:'basic-training-hint',style:{marginTop:7}},projectedKg!=null?'Carga prevista: '+projectedKg+' kg. Se aplicará al empezar esta semana.':'La carga de esta semana todavía depende del cumplimiento de la semana anterior.')
                 :h(React.Fragment,null,
                     h('div',{className:'basic-training-hint',style:{marginTop:7}},'¿Completaste '+nSeries+'×'+fixedRep+(technique&&getIntensityTech(w)?' + '+getIntensityTech(w):'')+' con buena técnica?'),
-                    h('div',{className:'basic-protocol-actions'},
+                    h('div',{className:'basic-protocol-actions','data-basic-guide':'result'},
                       h('button',{onClick:()=>setEstado('si'),'aria-pressed':estado==='si','data-state':'si'},'Cumplí'),
                       h('button',{onClick:()=>setEstado('no'),'aria-pressed':estado==='no','data-state':'no'},'No cumplí')
                     ),
                     estado!=='no'&&h('div',{className:'basic-series-fields'},
                       h('label',{className:'basic-series-field'},'Kg usados en el protocolo',
-                        h('input',{key:[wk.id,key].join('|'),type:'text',inputMode:'decimal',defaultValue:curKg??'',placeholder:'kg',
+                        h('input',{key:[wk.id,key].join('|'),type:'text',inputMode:'decimal','data-basic-guide':'kg',defaultValue:curKg??'',placeholder:'kg',
                           onChange:e=>doSaveKg(exName,key,e.target.value,kg=>{if(estado)writeNextLoad(slotKey,exName,estado,kg);}),
                           onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}})
                       )
                     ),
-                    !isViewingPast&&estado&&Number.isFinite(curKg??(estado==='no'?performed[0]?.kg:null))&&h('div',{className:'basic-training-hint',style:{marginTop:6}},estado==='si'&&curKg>0
+                    !isViewingPast&&estado&&Number.isFinite(curKg??(estado==='no'?performed[0]?.kg:null))&&h('div',{className:'basic-training-hint','data-basic-guide':'next',style:{marginTop:6}},estado==='si'&&curKg>0
                       ?'Próxima semana: '+increasedLoad(curKg)+' kg'
                       :'Próxima semana: mantener '+(curKg??performed[0]?.kg)+' kg')
                   )
@@ -1097,7 +1121,109 @@ function Dashboard({user,hist,exes,rutinas,split}){
 }
 
 // ── CÓMO FUNCIONA ─────────────────────────────────────────────────────
-function HowWorks({blockCfg,split,wk}){
+const BASIC_TOURS={
+  fijo:[
+    ['session','Elegí tu sesión','Acá elegís qué sesión te toca hoy. Si recién arrancás el bloque, empezá por la primera.','Sesión A'],
+    ['warmup','Calentamiento','Revisá el calentamiento y hacé las aproximaciones indicadas antes de las series efectivas.','Aproximación · carga más liviana'],
+    ['dose','Leé la pauta','Acá ves cuántas series y repeticiones tenés que intentar.','Pauta: 3 series × 10 reps'],
+    ['kg','Anotá los kilos','Cargá el peso que realmente usaste. Si venís encontrando tus pesos, empezá con una carga manejable.','Kg usados en el protocolo · 20 kg'],
+    ['result','Marcá el resultado','Tocá Cumplí si completaste la pauta con buena técnica. Si alguna serie quedó corta, tocá No cumplí.','Cumplí   /   No cumplí'],
+    ['partial','Si marcás No cumplí','Se abren los campos para anotar los kilos y repeticiones reales de cada serie. Si hiciste 8, cargá 8.','Serie efectiva 1 · 20 kg · 8 reps'],
+    ['save','Guardá el progreso','Al terminar, tocá Guardar progreso. El registro queda en este navegador.','Guardar progreso'],
+    ['next','Revisá la carga sugerida','Con tus kilos y tu resultado, la app sugiere cuánto cargar la semana siguiente.','Próxima semana · 21 kg tras completar la pauta con 20 kg']
+  ],
+  variable:[
+    ['session','Elegí tu sesión','Acá elegís qué sesión te toca hoy. Si recién arrancás el bloque, empezá por la primera.','Sesión A'],
+    ['warmup','Calentamiento','Revisá el calentamiento y hacé las aproximaciones indicadas antes de las series efectivas.','Aproximación · carga más liviana'],
+    ['dose','Leé la pauta','Acá ves cuántas series efectivas te tocan. En cada una, frená cuando ya no puedas completar otra repetición con buena técnica.','Pauta: 3 series efectivas'],
+    ['kg','Anotá los kilos','Partí de un peso de referencia y registrá los kilos que realmente usaste.','Serie efectiva 1 · 20 kg'],
+    ['reps','Anotá las repeticiones','Cargá cuántas repeticiones hiciste en la serie efectiva, aunque el número sea distinto al que esperabas.','Serie efectiva 1 · 13 reps'],
+    ['next-set','Registrá la siguiente serie','Repetí el registro de kilos y reps en cada serie efectiva pautada.','Serie efectiva 2 · 20 kg · 10 reps'],
+    ['save','Guardá el progreso','Al terminar, tocá Guardar progreso. El registro queda en este navegador.','Guardar progreso'],
+    ['next','Revisá la carga sugerida','Si superás el máximo indicado en la primera serie efectiva, la app sugiere subir los kilos la semana siguiente.','Máximo 12 reps · registraste 13 reps · la carga sube']
+  ]
+};
+
+const basicTourKey=(user,mode)=>'bas_'+user+'_registroTour_v1_'+mode;
+
+function readBasicTourStep(key) {
+  try {
+    const value=Number(localStorage.getItem(key));
+    if(Number.isInteger(value)&&value>=0&&value<=8)return value;
+  } catch(e){}
+  return 0;
+}
+
+function BasicRegistrationTour({step,index,total,onAdvance}) {
+  const panel=useRef(null);
+  const next=useRef(null);
+  const [position,setPosition]=useState(null);
+  const [tourAnchor,title,body,example]=step;
+
+  useEffect(()=>{
+    const dialog=panel.current;
+    dialog.showModal();
+    return ()=>{if(dialog.open)dialog.close();};
+  },[]);
+
+  useEffect(()=>{
+    const anchor=document.querySelector('[data-basic-guide="'+tourAnchor+'"]');
+    if(anchor)anchor.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+    next.current.focus({preventScroll:true});
+
+    function positionDialog() {
+      const box=anchor?.getBoundingClientRect();
+      if(!box||box.bottom<=0||box.top>=window.innerHeight||box.width===0) {
+        setPosition(null);
+        return;
+      }
+      const height=panel.current.getBoundingClientRect().height;
+      const top=box.bottom+14+height<=window.innerHeight-12
+        ?box.bottom+14
+        :Math.max(12,box.top-height-14);
+      setPosition({top,outline:{
+        top:box.top-top-4,
+        left:box.left-(window.innerWidth-panel.current.offsetWidth)/2-4,
+        width:box.width+8,
+        height:box.height+8
+      }});
+    }
+
+    const frame=requestAnimationFrame(positionDialog);
+    window.addEventListener('resize',positionDialog);
+    window.addEventListener('scroll',positionDialog,{passive:true});
+    return ()=>{
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize',positionDialog);
+      window.removeEventListener('scroll',positionDialog);
+    };
+  },[index,tourAnchor]);
+
+  const hasTarget=!!document.querySelector('[data-basic-guide="'+tourAnchor+'"]');
+  const outline=position?.outline;
+  return ReactDOM.createPortal(h('dialog',{
+    ref:panel,className:'basic-guide-dialog',
+    style:position?{top:position.top+'px',transform:'translateX(-50%)'}:undefined,
+    'aria-labelledby':'basic-guide-title','aria-describedby':'basic-guide-copy',
+    onCancel:event=>event.preventDefault()
+  },
+    outline&&h('span',{
+      className:'basic-guide-outline','aria-hidden':true,
+      style:{position:'absolute',left:outline.left+'px',top:outline.top+'px',width:outline.width+'px',height:outline.height+'px'}
+    }),
+    h('div',{className:'basic-guide-head'},
+      h('span',null,'GUÍA DE REGISTRO · '+(index+1)+' DE '+total),
+      h('button',{ref:next,type:'button',onClick:onAdvance,'aria-label':index+1===total?'Cerrar último cartel y terminar':'Cerrar este cartel y ver el siguiente'},'×')
+    ),
+    h('div',{key:index,'aria-live':'polite'},
+      h('h2',{id:'basic-guide-title'},title),
+      h('p',{id:'basic-guide-copy'},body),
+      !hasTarget&&h('div',{className:'basic-guide-example'},h('strong',null,'Ejemplo · sin guardar'),h('span',null,example))
+    )
+  ),document.body);
+}
+
+function HowWorks({blockCfg,split,wk,onReplayGuide}){
   const instructions={
     fijo:[
       ['Cómo registrar','Anotá la carga que usaste. Marcá Cumplí si hiciste las tres series con las reps pautadas. Si marcás No cumplí, anotá los kilos y las reps reales de cada serie.'],
@@ -1127,6 +1253,7 @@ function HowWorks({blockCfg,split,wk}){
       h('div',{style:{fontSize:'10px',fontWeight:'900',color:AC,textTransform:'uppercase',letterSpacing:'.1em'}},'Cómo funciona'),
       h('div',{style:{fontSize:'17px',fontWeight:'900',marginTop:'4px'}},'Tu planificación en 8 semanas')
     ),
+    onReplayGuide&&h('button',{type:'button',onClick:onReplayGuide,className:'basic-exercise-action'},'Volver a ver la guía de registro'),
     slots.map((x,i)=>h('div',{key:i,style:card},
       h('div',{style:{fontSize:'13px',fontWeight:'900',color:'#111'}},x[0]),
       h('div',{style:{fontSize:'11px',color:'#aaa',marginTop:'5px'}},x[1])
@@ -1318,6 +1445,8 @@ function App(){
   const [exes,setExes]=useState([]);
   const [loading,setLoading]=useState(false);
   const [tab,setTab]=useState('d');
+  const [guide,setGuide]=useState(null);
+  const guideProgress=useRef({});
   const [wk,setWk]=useState({id:'',num:1,label:'...'});
   const [hist,setHist]=useState([]);
   const [weekSnapshot,setWeekSnapshot]=useState(null);
@@ -1339,6 +1468,31 @@ function App(){
   const isViewingPast=!!blockCfg&&(wk.num<currentBlockWeek||blockExpired&&wk.num===8);
   const isViewingFuture=!!blockCfg&&wk.num>currentBlockWeek;
   const weekLocked=isViewingFuture;
+  const tourMode=blockCfg?.block;
+  const tourSteps=BASIC_TOURS[tourMode];
+  const guideKey=user&&tourSteps?basicTourKey(user,tourMode):null;
+  const canGuide=!!guideKey&&!!wk.id&&!blockExpired;
+  const showGuide=canGuide&&tab==='t'&&!loading&&!isViewingPast&&!isViewingFuture;
+  const guideActive=showGuide&&guide?.key===guideKey&&guide.index<tourSteps.length;
+  useEffect(()=>{
+    if(!showGuide)return;
+    const index=guideProgress.current[guideKey]??readBasicTourStep(guideKey);
+    if(index<tourSteps.length)setGuide(current=>current?.key===guideKey?current:{key:guideKey,index});
+  },[showGuide,guideKey,tourSteps]);
+
+  function advanceGuide(){
+    const index=guide.index+1;
+    guideProgress.current[guideKey]=index;
+    try{localStorage.setItem(guideKey,String(index));}catch(e){}
+    setGuide(index<tourSteps.length?{key:guideKey,index}:null);
+    if(index===tourSteps.length)requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'instant'}));
+  }
+
+  function replayGuide(){
+    if(isViewingPast||isViewingFuture)goToCurrent();
+    setGuide({key:guideKey,index:0});
+    setTab('t');
+  }
   function loadH(u){
     try{const list=JSON.parse(localStorage.getItem(HK(u||user))||'[]');const w=list.map(id=>{try{return JSON.parse(localStorage.getItem(SK(id,u||user)));}catch(e){return null;}}).filter(Boolean);setHist(w);}catch(e){setHist([]);}
   }
@@ -1552,7 +1706,7 @@ function App(){
         h('div',{style:{fontSize:'11px',color:'rgba(255,255,255,.45)',marginTop:'2px'}},BLOCK_LABELS[blockCfg.block]+' · '+wk.label)
       ),
       h('div',{className:'ft-header-actions'},
-        h('button',{onClick:saveProgress,disabled:saving||weekLocked,style:{width:'100%',borderRadius:'8px',padding:'7px 10px',fontSize:'11px',fontWeight:'700',border:'1px solid rgba(255,255,255,.15)',background:saved==='progreso'?'var(--ft-success-soft)':'rgba(255,255,255,.08)',color:saved==='progreso'?'var(--ft-success)':'rgba(255,255,255,.65)'}},saved==='progreso'?(isViewingPast?'✓ Corrección guardada':'✓ Progreso guardado'):weekLocked?'🔒 Solo lectura':isViewingPast?'Guardar corrección':'Guardar progreso'),
+        h('button',{onClick:saveProgress,'data-basic-guide':'save',disabled:saving||weekLocked,style:{width:'100%',borderRadius:'8px',padding:'7px 10px',fontSize:'11px',fontWeight:'700',border:'1px solid rgba(255,255,255,.15)',background:saved==='progreso'?'var(--ft-success-soft)':'rgba(255,255,255,.08)',color:saved==='progreso'?'var(--ft-success)':'rgba(255,255,255,.65)'}},saved==='progreso'?(isViewingPast?'✓ Corrección guardada':'✓ Progreso guardado'):weekLocked?'🔒 Solo lectura':isViewingPast?'Guardar corrección':'Guardar progreso'),
         h('div',{className:'ft-week-nav'},
           h('button',{onClick:prevWeek,disabled:wk.num<=1,style:{flex:1,padding:'6px 4px',fontSize:'10px',borderRadius:'7px',border:'1px solid rgba(255,255,255,.12)',background:'rgba(255,255,255,.06)',color:wk.num<=1?'rgba(255,255,255,.2)':'rgba(255,255,255,.65)'}},'←'),
           (isViewingPast||isViewingFuture)
@@ -1568,9 +1722,10 @@ function App(){
       isViewingFuture&&h('div',{style:{background:'#EFF6FF',border:'1px solid #BFDBFE',borderRadius:'10px',padding:'10px 12px',color:'#1D4ED8',fontSize:'11px',fontWeight:'700',marginBottom:'10px'}},'Semana futura. Podés ver la rutina y registrar cuando empiece.'),
       !loading&&tab==='p'&&h(BasicProgress,{user,cfg:blockCfg,routines:rutinas,exes,currentWeek:currentBlockWeek,expired:blockExpired}),
       !loading&&wk.num===9&&tab!=='p'&&h(BlockFinishedPreview,{blockCfg,onCurrent:goToCurrent}),
-      !loading&&wk.num!==9&&tab==='d'&&h(HowWorks,{blockCfg,split,wk}),
+      !loading&&wk.num!==9&&tab==='d'&&h(HowWorks,{blockCfg,split,wk,onReplayGuide:canGuide?replayGuide:null}),
       !loading&&wk.num!==9&&tab==='t'&&h(Training,{key:wk.id+'-'+(isViewingPast?'pasada':isViewingFuture?'futura':'actual'),user,split,blockCfg:{...weekPlan,roles:isViewingPast?(weekSnapshot?.roles||weekPlan.roles):weekPlan.roles},rutinas:isViewingPast&&weekSnapshot?.routine?{...rutinas,[split]:weekSnapshot.routine}:rutinas,setRutinas,exes,wk,isViewingPast,isViewingFuture,sessionReps,setSessionReps,sessionKg,setSessionKg,hist,setSaved,weekSnapshot:isViewingPast?{...weekSnapshot,...pendingCorrection.current}:weekSnapshot,onHistoryMeta})
     ),
+    guideActive&&h(BasicRegistrationTour,{step:tourSteps[guide.index],index:guide.index,total:tourSteps.length,onAdvance:advanceGuide}),
     h('div',{className:'ft-main-nav',style:{background:'#0A0A0A',borderTop:'1px solid rgba(255,255,255,.06)',display:'flex',position:'sticky',bottom:0,zIndex:10}},TABS.map(t=>h('button',{key:t.id,onClick:()=>setTab(t.id),'aria-current':tab===t.id?'page':undefined,style:{flex:1,padding:'10px 2px 14px',fontSize:'10px',background:'none',border:'none',borderTop:tab===t.id?`2px solid ${AC}`:'2px solid transparent',color:tab===t.id?AC:'rgba(255,255,255,.35)',fontWeight:tab===t.id?'800':'400'}},h('span',{style:{fontSize:'18px',display:'block'}},t.ic),t.l)))
   );
 }
