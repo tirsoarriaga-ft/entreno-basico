@@ -168,6 +168,19 @@ body.ft-ui[data-theme="light"]{
 .basic-guide-dialog p{margin:0;font-size:14px;line-height:1.45}
 .basic-guide-example{display:grid;gap:4px;margin-top:12px;padding:10px;background:#f6f2ee;border-radius:7px;font-size:13px}
 .basic-guide-outline{pointer-events:none;outline:3px solid #f77d46;border-radius:9px;box-shadow:0 0 0 2px #fff}
+
+.basic-sport-group header h2,.basic-sport-progress h2{font-size:15px;margin:0 0 5px}
+.basic-sport-group header p,.basic-sport-progress p{font-size:12px;margin:0;color:#6c7280}
+.basic-sport-exercise{margin-top:10px}
+.basic-sport-exercise .is-tutorial{display:inline-block;margin:6px 0;text-decoration:none}
+.basic-sport-exercise .basic-series-field{margin-top:7px}
+.basic-sport-exercise button:disabled{cursor:not-allowed;opacity:.55}
+.basic-sport-sets{list-style:none;padding:0;margin:8px 0;font-size:12px}
+.basic-sport-sets li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.12)}
+.basic-sport-sets li span{text-align:right}
+.basic-sport-suggestion{margin-top:8px}
+.basic-sport-suggestion button{margin-left:6px}
+.basic-sport-progress div{padding:7px 0}
 </style>
 </head>
 <body class="ft-ui" data-theme="dark">
@@ -343,7 +356,7 @@ const SPLIT_LABELS={
   '5TORSO':'5 días · Prioridad torso',
   '5INFERIOR':'5 días · Prioridad tren inferior'
 };
-const BLOCK_LABELS={fijo:'Protocolo fijo',variable:'Protocolo variable',volumen:'Volumen',intensidad:'Intensidad',fuerza:'Fuerza'};
+const BLOCK_LABELS={fijo:'Protocolo fijo',variable:'Protocolo variable',volumen:'Volumen',intensidad:'Intensidad',fuerza:'Fuerza',deporte:'Base deportiva'};
 const TECNICAS_INTENSIDAD=[
   {id:'rp',n:'Rest-pause',d:'Llegá al fallo técnico, descansá 10–15 segundos y hacé algunas reps más con el mismo peso.'},
   {id:'ds',n:'Drop set',d:'Llegá al fallo técnico, bajá el peso aproximadamente 20–30% y continuá sin descanso.'},
@@ -378,6 +391,13 @@ const BASIC_PRIORITY_COPY={
   'Énfasis torso':'Dale más trabajo a los ejercicios de empuje y tracción.',
   'Énfasis tren inferior':'Dale más trabajo a las piernas.'
 };
+const BASIC_PRIORITIES=[
+  ['Equilibrada','Equilibrado',BASIC_PRIORITY_COPY.Equilibrada],
+  ['Énfasis tren inferior','Tren inferior',BASIC_PRIORITY_COPY['Énfasis tren inferior']],
+  ['Énfasis torso','Tren superior',BASIC_PRIORITY_COPY['Énfasis torso']],
+  ['Deporte','Deporte','Trabajá fuerza y potencia por patrones de movimiento.']
+];
+function basicTrainingDays(priority){return priority==='Deporte'?[3,4]:[3,4,5];}
 const BASIC_SESSION_COPY={
   '3FB-8S':'Cuerpo completo los tres días. A: brazos · B: piernas · C: hombros',
   '3FB-T-8S':'Cuerpo completo los tres días. A y C: brazos · B: piernas y hombros',
@@ -474,6 +494,7 @@ function basicTemplate(row){
     roles:Object.fromEntries(letters.map(letter=>[letter,String(row['Prioridad'+letter]||'').split(',').map(x=>x.trim())]))};
 }
 function isCompatibleBlockCfg(x){
+  if(x?.block==='deporte'&&SPORT_LIBRARY[x.split]?.dias!==Number(x.days))return false;
   return !!(x&&x.version===BASIC_BLOCK_VERSION&&[3,4,5].includes(parseInt(x.days))&&(SPLIT_LABELS[x.split]||BASIC_MIGRATION[x.split]||BASIC_LEGACY_ROWS[x.split]||x.label)&&BLOCK_LABELS[x.block]&&x.startDate&&x.status!=='done');
 }
 function readBlockCfg(user){
@@ -498,16 +519,19 @@ function Onboarding({user,onDone}){
       :days===5
         ?[{id:'5TORSO',label:'Prioridad torso',sub:'Push · Pierna · Pull · Pierna · Torso.'},{id:'5INFERIOR',label:'Prioridad tren inferior',sub:'Anterior · Torso · Posterior · Torso · Pierna.'}]
         :[];
+  const isSport=priority==='Deporte';
   const dayTemplates=(templates||[]).filter(x=>x.dias===days);
   const configured=dayTemplates.filter(x=>x.priority);
   const offered=configured.length?configured:dayTemplates;
-  const priorities=[...new Set(offered.map(x=>x.priority).filter(Boolean))];
-  const choosePriority=value=>{setPriority(value);setSplit(null);setBlock(null);setStep(3);};
-  const splits=offered.length?offered.filter(x=>!priority||x.priority===priority):fallbackSplits;
-  const chooseDays=d=>{setDays(d);setPriority('');setSplit(null);setBlock(null);setStep(2);};
-  const chooseSplit=id=>{if(id!==split)setBlock(null);setSplit(id);setStep(4);};
+  const daysAvailable=basicTrainingDays(priority);
+  const splits=isSport
+    ?Object.entries(SPORT_LIBRARY).filter(([,option])=>option.dias===days).map(([id,option])=>({id,...option}))
+    :offered.length?offered.filter(x=>!x.priority||x.priority===priority):fallbackSplits;
+  const choosePriority=value=>{setPriority(value);setDays(null);setSplit(null);setBlock(null);setHasReference(null);setStep(2);};
+  const chooseDays=d=>{if(!daysAvailable.includes(d))return;setDays(d);setSplit(null);setBlock(null);setStep(3);};
+  const chooseSplit=id=>{setBlock(isSport?'deporte':null);setSplit(id);setStep(4);};
   const selected=splits.find(option=>option.id===split);
-  const canStart=!!selected&&BASIC_PROTOCOLS.some(option=>option.id===block);
+  const canStart=!!selected&&(isSport?block==='deporte':BASIC_PROTOCOLS.some(option=>option.id===block));
   const finish=()=>{
     if(!canStart)return;
     const cfg={version:BASIC_BLOCK_VERSION,onboardingRevision:BASIC_ONBOARDING_REVISION,days,split,block,
@@ -521,18 +545,25 @@ function Onboarding({user,onDone}){
   return h('div',{style:{maxWidth:'480px',margin:'0 auto',minHeight:'100vh',background:'#0A0A0A',display:'flex',flexDirection:'column',justifyContent:'center',padding:'36px 24px'}},
     h('div',{style:{marginBottom:'24px'}},
       h('div',{style:{fontSize:'11px',fontWeight:'800',color:AC,letterSpacing:'.12em',textTransform:'uppercase',marginBottom:'8px'}},'Nuevo bloque · '+step+'/4'),
-      h('div',{style:{fontSize:'24px',fontWeight:'900',color:'#fff'}},['¿Cuántos días entrenás?','Elegí tu prioridad','Elegí tu estructura','Elegí tu progresión'][step-1]),
-      step===1&&h('div',{style:{fontSize:'12px',color:'rgba(255,255,255,.65)',marginTop:'6px',lineHeight:1.5}},'Elegí cuántos días podés sostener cada semana.')
+      h('div',{style:{fontSize:'24px',fontWeight:'900',color:'#fff'}},['Elegí tu prioridad','¿Cuántos días entrenás?','Elegí tu estructura','Elegí tu progresión'][step-1]),
+      step===2&&h('div',{style:{fontSize:'12px',color:'rgba(255,255,255,.65)',marginTop:'6px',lineHeight:1.5}},'Elegí cuántos días podés sostener cada semana.')
     ),
-    step===1&&h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'8px'}},[3,4,5].map(d=>h('button',{key:d,onClick:()=>chooseDays(d),style:{...btn(days===d),textAlign:'center',fontSize:'18px',fontWeight:'900'}},d+' días'))),
-    step===2&&templates===null&&h('p',{style:{color:'#ddd'}},'Cargando plantillas…'),
-    step===2&&templates!==null&&h('div',{style:{display:'grid',gap:8}},
-      (priorities.length?priorities:['Todas las estructuras disponibles']).map(x=>h('button',{key:x,onClick:()=>choosePriority(priorities.length?x:''),style:btn(x===priority)},
-        h('div',{style:{fontSize:15,fontWeight:800}},x),
-        BASIC_PRIORITY_COPY[x]&&h('div',{style:{fontSize:12,color:'rgba(255,255,255,.65)',marginTop:4}},BASIC_PRIORITY_COPY[x])))
+    step===1&&h('div',{style:{display:'grid',gap:8}},BASIC_PRIORITIES.map(([value,label,copy])=>
+      h('button',{key:value,onClick:()=>choosePriority(value),style:btn(value===priority)},
+        h('div',{style:{fontSize:15,fontWeight:800}},label),
+        h('div',{style:{fontSize:12,color:'rgba(255,255,255,.65)',marginTop:4}},copy)
+      )
+    )),
+    step===2&&h('div',{style:{display:'grid',gridTemplateColumns:'repeat('+daysAvailable.length+',1fr)',gap:'8px'}},
+      daysAvailable.map(d=>h('button',{key:d,onClick:()=>chooseDays(d),style:{...btn(days===d),textAlign:'center',fontSize:'18px',fontWeight:'900'}},d+' días'))
     ),
-    step===3&&h('div',{style:{display:'flex',flexDirection:'column',gap:'8px'}},splits.map(s=>h('button',{key:s.id,onClick:()=>chooseSplit(s.id),style:btn(split===s.id)},h('div',{style:{fontSize:'15px',fontWeight:'800'}},s.label),h('div',{style:{fontSize:'11px',color:'rgba(255,255,255,.5)',marginTop:'4px',lineHeight:1.45}},BASIC_SESSION_COPY[s.id]||s.sub)))),
-    step===4&&h('div',{style:{marginBottom:12}},
+    step===3&&!isSport&&templates===null&&h('p',{style:{color:'#ddd'}},'Cargando plantillas…'),
+    step===3&&(isSport||templates!==null)&&h('div',{style:{display:'flex',flexDirection:'column',gap:'8px'}},splits.map(s=>h('button',{key:s.id,onClick:()=>chooseSplit(s.id),style:btn(split===s.id)},h('div',{style:{fontSize:'15px',fontWeight:'800'}},s.label),h('div',{style:{fontSize:'11px',color:'rgba(255,255,255,.5)',marginTop:'4px',lineHeight:1.45}},BASIC_SESSION_COPY[s.id]||s.sub)))),
+    step===4&&isSport&&h('div',{style:btn(true)},
+      h('div',{style:{fontSize:15,fontWeight:800}},'Base deportiva'),
+      h('p',{style:{fontSize:13,margin:'8px 0 0'}},'Series y repeticiones fijas. Registrá la carga si corresponde y marcá cómo salió. La app orienta la próxima carga en fuerza y el trabajo técnico en potencia.')
+    ),
+    step===4&&!isSport&&h('div',{style:{marginBottom:12}},
       h('p',{style:{fontSize:13,color:'#ddd',lineHeight:1.45}},'Las dos opciones ajustan la carga según tu registro. Elegí según los datos que tengas para empezar y cómo preferís registrar.'),
       h('p',{style:{fontSize:14,fontWeight:800}},'¿Tenés pesos recientes que puedas usar como referencia?'),
       h('p',{style:{fontSize:12,color:'#ddd'}},'Pensá si recordás o anotaste qué peso usaste en las últimas dos semanas.'),
@@ -544,7 +575,7 @@ function Onboarding({user,onDone}){
         ?'Podés elegir las dos. Si preferís anotar kilos y reps por serie, elegí Repeticiones variables.'
         :'Para encontrar tus cargas, te recomendamos Series y repeticiones fijas.')
     ),
-    step===4&&h('div',{style:{display:'flex',flexDirection:'column',gap:'8px'}},BASIC_PROTOCOLS.map(option=>h('button',{
+    step===4&&!isSport&&h('div',{style:{display:'flex',flexDirection:'column',gap:'8px'}},BASIC_PROTOCOLS.map(option=>h('button',{
       key:option.id,onClick:()=>setBlock(option.id),'aria-pressed':block===option.id,style:btn(block===option.id)
     },h('div',{style:{fontSize:'15px',fontWeight:'800'}},option.label),
       h('div',{style:{fontSize:'11px',color:'rgba(255,255,255,.5)',marginTop:'4px',lineHeight:1.45}},option.description)))),
@@ -652,11 +683,174 @@ function basicWeekRecord(user,id){
   const saved=readBasicLocal(SK(id,user));
   const draft=readBasicLocal(`bas_${user}_draft_${id}`);
   const record={...saved,...draft};
-  for(const field of ['protoConf','partial','overrides']){
+  for(const field of ['protoConf','partial','overrides','sport']){
     record[field]=record.corrected?record[field]||{}:readBasicLocal(`bas_${user}_${{overrides:'weekOverrides'}[field]||field}_${id}`,record[field]||{});
   }
   return record;
 }
+const SPORT_LOADLESS=new Set(['109','126','157','175','181','183']);
+const SPORT_LIBRARY={
+  'DEP-FB-8S':{
+    dias:3,label:'Full body · 3 días',sub:'A Empuje y rodilla · B Tracción y bisagra · C Empuje y rodilla',
+    sessions:{
+      A:[['contraste','Empuje','120','116'],['contraste','Rodilla','132','109'],['contraste','Tracción secundaria','101','175'],['contraste','Bisagra secundaria','113','121'],['solo','Multisaltos','157']],
+      B:[['contraste','Tracción','101','175'],['contraste','Bisagra','5','129'],['contraste','Empuje secundario','120','116'],['contraste','Rodilla secundaria','132','109'],['biserie','Brazos','11','69']],
+      C:[['contraste','Empuje','111','127'],['contraste','Rodilla','18','181'],['contraste','Tracción secundaria','101','175'],['contraste','Bisagra secundaria','113','121'],['solo','Hombro','52'],['solo','Core','126']]
+    }
+  },
+  'DEP-AA-8S':{
+    dias:4,label:'Adelante / Atrás ×2 · 4 días',sub:'A Adelante 1 · B Atrás 1 · C Adelante 2 · D Atrás 2',
+    sessions:{
+      A:[['contraste','Empuje','120','116'],['contraste','Rodilla','132','109'],['solo','Empuje secundario','108'],['biserie','Tríceps y cuádriceps','69','14']],
+      B:[['contraste','Tracción','101','175'],['contraste','Bisagra','113','121'],['solo','Tracción secundaria','96'],['biserie','Bíceps y femorales','11','36']],
+      C:[['contraste','Empuje','111','127'],['contraste','Rodilla','18','181'],['solo','Rodilla secundaria','136'],['solo','Multisaltos','183']],
+      D:[['contraste','Tracción','101','175'],['contraste','Bisagra','5','129'],['solo','Bisagra secundaria','82'],['solo','Core','126']]
+    }
+  }
+};
+const SPORT_EXERCISE_DEFAULTS={
+  // Respaldo para la rutina deportiva si el catálogo no está disponible al abrir la app.
+  5:["Peso muerto trap bar", 3, 7, "https://vt.tiktok.com/ZSC3VPyeX/"],
+  11:["Curl biceps polea baja", 6, 12, "https://youtube.com/shorts/k5pOXkC02-4?si=qMrQn3Hvr2c8Vo2J"],
+  14:["Cuadriceps a disco", 6, 12, "https://youtube.com/shorts/pFCHDyAPW3w"],
+  18:["Sentadilla frontal talones elevados", 6, 12, "https://youtube.com/shorts/-HAbscXMlzQ?si=yx9SoMvs34VDyPnu"],
+  36:["Curl femorales sentado lingotes", 6, 12, "https://media.tenor.com/ZElx6PviDq0AAAAM/gym.gif"],
+  52:["Volada lateral en polea", 6, 12, "https://youtube.com/shorts/xdOelk-EKEY?si=PGGmU211FU7qvLVd"],
+  69:["Triceps c/soga polea alta", 6, 12, "https://youtube.com/shorts/0rq2k7hjErs?si=xPDMJ7Z0_NNNmzl9"],
+  82:["Peso muerto unilateral", 3, 7, "https://www.youtube.com/shorts/Z3TRkamr5jA"],
+  96:["Remo sentado agarre V", 6, 12, "https://vt.tiktok.com/ZSC1yoN4y/"],
+  101:["Dorsalera al pecho", 6, 12, "https://youtube.com/shorts/fboIdy-KjJo?si=mOkVU7B3cj8N22O8"],
+  108:["Press inclinado con mancuernas", 3, 7, "https://youtube.com/shorts/BR6RgxtFfh8?si=maK7pJNwgovciRvS"],
+  109:["Salto vertical CMJ", 3, 7, "https://youtube.com/shorts/HLZddu7-vlc?si=QfyFYNscbxTJkWv0"],
+  111:["Press militar estricto", 3, 7, "https://youtube.com/shorts/VXkvPm-vIlQ?si=pLBOVHLoFoTLYRiL"],
+  113:["Peso muerto rumano", 3, 7, "https://www.tiktok.com/@aleperezfitness/video/7587008709323197718?q=peso%20muerto%20rumano%20con%20barra%20tutorial&t=1780892286079"],
+  116:["Lanzamiento de pecho con balón medicinal", 3, 7, "https://www.trainerstudio.com/exercises/media/Al3tP0D.gif"],
+  120:["Press de banca", 3, 7, "https://youtube.com/shorts/QVKITy6h2ns?si=3WkzTU_qw-QZZHdA"],
+  121:["Kettlebell swing", 15, 20, "https://youtube.com/shorts/ao4TqSb0zxQ?si=4l12YXU9naUl59bd"],
+  126:["Plancha lateral estrella", 15, 45, "https://youtu.be/Xw1_hpf43qs?si=JpN0IRR8228oMjS9"],
+  127:["Push press", 3, 7, "https://youtube.com/shorts/E08qfKbmFJk?si=_6JaRBT6MORkhA5R"],
+  129:["Hip thrust explosivo", 3, 7, "https://youtube.com/shorts/_i6qpcI1Nw4?si=y8HmA0V0U65uPbV0"],
+  132:["Sentadilla trasera", 3, 7, "https://youtube.com/shorts/10igkYVL4c0?si=NuK_WhLC2u0LpZz1"],
+  136:["Sentadilla búlgara", 3, 7, "https://youtube.com/shorts/2__Vd3xHgOk?si=9F_RDfNKX6nCV0-I"],
+  157:["Pogo jumps c/banda", 15, 20, "https://www.youtube.com/shorts/Y4iU5j2VQBE"],
+  175:["Dominadas australianas", 8, 12, "https://i.makeagif.com/media/5-05-2023/QD-4M5.gif"],
+  181:["Salto maximo a cajon", 4, 6, "https://media.tenor.com/eBxwjqoFsEgAAAAM/jump-bunnies.gif"],
+  183:["Saltos sobre vallas bajas", 4, 6, "https://www.youtube.com/watch?v=KPnDkEYztp0"]
+};
+const SPORT_TYPE_LABEL={contraste:'Contraste',biserie:'Biserie',solo:'Ejercicio individual'};
+const SPORT_TYPES_TEXT={
+  contraste:'Hacé dos ejercicios seguidos: el primero pesado y el segundo liviano.',
+  biserie:'Hacé dos ejercicios seguidos: ambos pesados.'
+};
+function sportExercise(id,catalog){
+  const backup=SPORT_EXERCISE_DEFAULTS[id];
+  const live=catalog.find(ex=>ex.id===id);
+  const [name,low,high,url]=backup;
+  return {name:live?.n||name,amount:Math.round(((live?.low||low)+(live?.hi||high))/2),url:live?.url||url};
+}
+function sportDose(id,amount){
+  if(id==='126')return amount+' s por lado';
+  if(['82','136'].includes(id))return amount+' reps por lado';
+  if(['157','183'].includes(id))return amount+' contactos';
+  return amount+' reps';
+}
+function sportKg(raw){
+  const value=String(raw??'').trim().replace(',','.');
+  return /^\d+(?:\.\d+)?$/.test(value)&&Number.isFinite(Number(value))&&Number(value)>0?Number(value):null;
+}
+function sportWeightLabel(kg){return Number(kg.toFixed(3)).toLocaleString('es-AR')+' kg';}
+function sportSuggestion(previous,canIncrease){
+  const kg=sportKg(previous?.kg);
+  return kg&&previous?.status?Number((kg*(previous.status==='si'&&canIncrease?1.05:1)).toFixed(3)):null;
+}
+function SportTraining({user,cfg,exes,wk,isViewingPast,isViewingFuture,weekSnapshot,onHistoryMeta,setSaved}){
+  const sessions=SPORT_LIBRARY[cfg.split].sessions;
+  const [session,setSession]=useState('A');
+  const [entries,setEntries]=useState(()=>isViewingFuture?{}:weekSnapshot?.sport||{});
+  const [error,setError]=useState('');
+  const earlier=useMemo(()=>wk.num>1?Array.from({length:wk.num-1},(_,i)=>basicWeekRecord(user,getBlockWk(cfg,wk.num-i-1).id).sport):[],[user,cfg.cycleId,wk.num]);
+  const field=(key,value)=>{
+    if(isViewingFuture)return;
+    const next={...entries,[session]:{...entries[session],[key]:value}};
+    try{
+      if(isViewingPast)onHistoryMeta('sport',next);
+      else localStorage.setItem('bas_'+user+'_sport_'+wk.id,JSON.stringify(next));
+      setEntries(next);setSaved(false);setError('');
+    }catch(e){setError('No se pudo guardar este registro en el navegador.');}
+  };
+  function exerciseCard(id,kind,index,position){
+    const key=position+'-'+id;
+    const ex=sportExercise(id,exes);
+    const fixed=sportDose(id,ex.amount);
+    const canLoad=!SPORT_LOADLESS.has(id);
+    const light=kind==='contraste'&&index===1;
+    const entry=entries[session]?.[key]||{};
+    const kg=sportKg(entry.kg);
+    const previous=earlier.find(week=>week?.[session]?.[key]?.status)?.[session]?.[key];
+    const suggested=sportSuggestion(previous,canLoad&&!light);
+    const primary=canLoad&&!light;
+    const showLabel=canLoad?(light?'Liviano dentro del contraste':'Pesado'):'Trabajo técnico';
+    const showError=canLoad&&entry.kg&&!kg;
+    return h('article',{key,className:'basic-exercise basic-sport-exercise'},
+      h('div',{className:'basic-exercise-name'},ex.name),
+      h('div',{className:'basic-exercise-meta'},showLabel),
+      ex.url&&h('a',{className:'basic-exercise-action is-tutorial',href:ex.url,target:'_blank',rel:'noreferrer'},'Ver tutorial'),
+      h('div',{className:'basic-training-dose','data-basic-guide':'sport-dose'},'3 series × '+fixed),
+      canLoad&&!isViewingFuture&&h('label',{className:'basic-series-field'},'Peso de trabajo',
+        h('input',{type:'text',inputMode:'decimal','data-basic-guide':'sport-kg','aria-label':'Peso de trabajo · '+ex.name,placeholder:'kg',value:entry.kg??'',
+          onChange:event=>{const value=event.target.value;field(key,{kg:value,status:sportKg(value)===kg?entry.status:undefined});}}),
+        showError&&h('small',{role:'status'},'Ingresá un peso mayor a cero.')
+      ),
+      suggested!==null&&h('div',{className:'basic-training-hint basic-sport-suggestion','data-basic-guide':'sport-next'},
+        'Carga sugerida para esta sesión: '+sportWeightLabel(suggested),
+        !isViewingFuture&&!isViewingPast&&kg==null&&h('button',{type:'button',className:'basic-exercise-action',onClick:()=>field(key,{kg:String(suggested)})},'Usar carga sugerida')
+      ),
+      h('ol',{className:'basic-sport-sets'},
+        [1,2,3].map(n=>h('li',{key:n},
+          h('strong',null,'Serie '+n+' · '+(n===1?'Calentamiento':primary?'Pesada':light?'Trabajo liviano':'Trabajo técnico')),
+          h('span',null,fixed+(canLoad?' · '+(kg===null?(n===1?'50% del peso de trabajo':'100% del peso de trabajo'):sportWeightLabel(n===1?kg/2:kg)):''))
+        ))
+      ),
+      !isViewingFuture&&h('div',{className:'basic-protocol','data-basic-guide':'sport-result'},
+        h('div',{className:'basic-training-hint'},primary?'¿Completaste las series pesadas con buena técnica?':'¿Completaste la pauta con buena técnica y control?'),
+        h('div',{className:'basic-protocol-actions'},[['si','Cumplí'],['no','No cumplí']].map(([status,label])=>
+          h('button',{key:status,type:'button','data-state':status,'aria-pressed':entry.status===status,disabled:canLoad&&!kg,
+            onClick:()=>field(key,{kg:entry.kg,status:entry.status===status?undefined:status})},label)
+        )),
+        !primary&&entry.status&&h('div',{className:'basic-training-hint'},entry.status==='si'?'Sostené la variante y la calidad del gesto.':'Repetí la misma variante y revisá la técnica.')
+      )
+    );
+  }
+  let position=0;
+  return h('div',null,
+    h('div',{className:'basic-training-panel'},
+      h('div',{className:'basic-session-label'},'Elegí la sesión'),
+      h('div',{className:'basic-session-options','data-basic-guide':'session'},Object.keys(sessions).map(s=>
+        h('button',{key:s,type:'button','aria-pressed':s===session,onClick:()=>setSession(s)},s)
+      ))
+    ),
+    error&&h('p',{role:'alert',className:'basic-training-error'},error),
+    sessions[session].map(([kind,heading,...ids],i)=>h('section',{key:session+'-'+i,className:'basic-training-panel basic-sport-group'},
+      h('header',{'data-basic-guide':kind==='solo'?undefined:'sport-'+kind},
+        h('h2',null,SPORT_TYPE_LABEL[kind]+' · '+heading),
+        SPORT_TYPES_TEXT[kind]&&h('p',null,SPORT_TYPES_TEXT[kind])
+      ),
+      ids.map((id,index)=>exerciseCard(id,kind,index,++position))
+    ))
+  );
+}
+
+function SportProgress({history,cfg}){
+  const weeks=history.filter(record=>record.cycleId===cfg.cycleId&&record.sport)
+    .map(record=>({week:record.blockWeek,entries:Object.values(record.sport).flatMap(session=>Object.values(session)).filter(item=>item.status)}))
+    .filter(record=>record.entries.length>0).sort((a,b)=>b.week-a.week);
+  return h('section',{className:'basic-training-panel basic-sport-progress'},
+    h('h2',null,'Progreso · Base deportiva'),
+    weeks.length===0?h('p',null,'Marcá el cumplimiento de tus ejercicios y tocá Guardar progreso para ver el resumen.'):
+      weeks.map(({week,entries})=>h('div',{key:week},'Semana '+week+' · '+entries.filter(item=>item.status==='si').length+' de '+entries.length+' ejercicios registrados como cumplidos.'))
+  );
+}
+
 function Training({user,split,blockCfg,rutinas,setRutinas,exes,wk,isViewingPast,isViewingFuture,sessionReps,setSessionReps,sessionKg,setSessionKg,hist,setSaved,weekSnapshot,onHistoryMeta}){
   const SERIES_KEYS=['r1','r2','r3','r4','r5'];
   const block=String(blockCfg?.block||'volumen');
@@ -1122,6 +1316,16 @@ function Dashboard({user,hist,exes,rutinas,split}){
 
 // ── CÓMO FUNCIONA ─────────────────────────────────────────────────────
 const BASIC_TOURS={
+  deporte:[
+    ['session','Elegí tu sesión','Acá elegís la sesión que te toca hoy. Si recién arrancás el bloque, empezá por la primera.','Sesión A'],
+    ['sport-contraste','Contraste',SPORT_TYPES_TEXT.contraste,'Primero pesado → después liviano'],
+    ['sport-biserie','Biserie',SPORT_TYPES_TEXT.biserie,'Primer ejercicio pesado → segundo ejercicio pesado'],
+    ['sport-dose','Leé la pauta de series × repeticiones','Cada ejercicio tiene 3 series: la primera de calentamiento y las otras dos pesadas. En saltos y otros gestos sin carga mantené la calidad del movimiento.','3 × 5 · 1 de calentamiento + 2 pesadas'],
+    ['sport-kg','Cargá el peso de trabajo','Anotá el peso de trabajo. La app calcula el 50% para el calentamiento y conserva tu peso para las otras dos series.','Con 50 kg: 25 kg / 50 kg / 50 kg'],
+    ['sport-result','Marcá cómo salió','En fuerza, marcá si completaste las series pesadas con buena técnica. En potencia y multisaltos, indicá si sostuviste la calidad de ejecución.','Cumplí / No cumplí'],
+    ['save','Guardá el progreso','Tocá Guardar progreso al terminar. El registro queda en este navegador.','Guardar progreso'],
+    ['sport-next','Revisá la próxima sugerencia','En fuerza, la app usa tu registro para sugerir subir o mantener kilos. En potencia y técnica, seguí la consigna y la variante indicada.','Fuerza: subir carga · Vallas: sostener el control']
+  ],
   fijo:[
     ['session','Elegí tu sesión','Acá elegís qué sesión te toca hoy. Si recién arrancás el bloque, empezá por la primera.','Sesión A'],
     ['warmup','Calentamiento','Revisá el calentamiento y hacé las aproximaciones indicadas antes de las series efectivas.','Aproximación · carga más liviana'],
@@ -1225,6 +1429,11 @@ function BasicRegistrationTour({step,index,total,onAdvance}) {
 
 function HowWorks({blockCfg,split,wk,onReplayGuide}){
   const instructions={
+    deporte:[
+      ['Tu pauta','Hacé 3 series por ejercicio. La primera es de calentamiento al 50% de la carga que ingresaste. Las otras dos usan el peso de trabajo. En ejercicios sin carga, practicá el gesto en la primera serie.'],
+      ['Cómo registrar','Cargá el peso cuando corresponda y marcá Cumplí o No cumplí. En los gestos técnicos registrá si completaste la pauta con control.'],
+      ['Próxima semana','En fuerza, completar la pauta sugiere subir 5%; si queda corta, mantener. En los ejercicios livianos del contraste y en los gestos técnicos se conserva la variante pautada.']
+    ],
     fijo:[
       ['Cómo registrar','Anotá la carga que usaste. Marcá Cumplí si hiciste las tres series con las reps pautadas. Si marcás No cumplí, anotá los kilos y las reps reales de cada serie.'],
       ['Próxima semana','Con Cumplí, la app sugiere subir la carga un 5%. Con No cumplí, sugiere mantenerla.']
@@ -1666,6 +1875,7 @@ function App(){
       }
       const d={...basicWeekRecord(user,wk.id),corrected:isViewingPast,roles:isViewingPast?(weekSnapshot?.roles||weekPlan?.roles):weekPlan?.roles,intensity,wi:wk.id,wl:wk.label,sr:curSR,skUsed,sk:skUsed,split,block:blockCfg.block,blockWeek:wk.num,cycleId:blockCfg.cycleId,template:split,protoConf:isViewingPast?(pendingCorrection.current.protoConf??weekSnapshot?.protoConf??{}):proto,
         partial:isViewingPast?(pendingCorrection.current.partial??weekSnapshot?.partial??{}):readBasicLocal(`bas_${user}_partial_${wk.id}`),
+        ...(blockCfg.block==='deporte'?{sport:isViewingPast?(pendingCorrection.current.sport??weekSnapshot?.sport??{}):readBasicLocal(`bas_${user}_sport_${wk.id}`)}:{}),
         force:isViewingPast?(pendingCorrection.current.force??weekSnapshot?.force??{}):collectForceMeta(),exerciseIds,
         routine:isViewingPast?(weekSnapshot?.routine||rutinas?.[split]):rutinas?.[split],
         overrides:isViewingPast?(weekSnapshot?.overrides||readBasicLocal(`bas_${user}_weekOverrides_${wk.id}`)):readBasicLocal(`bas_${user}_weekOverrides_${wk.id}`)};
@@ -1720,10 +1930,15 @@ function App(){
       loading&&h('div',{style:{...card,textAlign:'center',padding:'28px'}},'⏳ Cargando rutinas...'),
       isViewingPast&&h('div',{style:{background:'#111',borderRadius:'10px',padding:'10px 12px',color:'#fff',fontSize:'11px',fontWeight:'700',marginBottom:'10px'}},'Semana pasada. Podés editarla y tocar Guardar corrección.'),
       isViewingFuture&&h('div',{style:{background:'#EFF6FF',border:'1px solid #BFDBFE',borderRadius:'10px',padding:'10px 12px',color:'#1D4ED8',fontSize:'11px',fontWeight:'700',marginBottom:'10px'}},'Semana futura. Podés ver la rutina y registrar cuando empiece.'),
-      !loading&&tab==='p'&&h(BasicProgress,{user,cfg:blockCfg,routines:rutinas,exes,currentWeek:currentBlockWeek,expired:blockExpired}),
+      !loading&&tab==='p'&&(blockCfg.block==='deporte'
+        ?h(SportProgress,{history:hist,cfg:blockCfg})
+        :h(BasicProgress,{user,cfg:blockCfg,routines:rutinas,exes,currentWeek:currentBlockWeek,expired:blockExpired})),
       !loading&&wk.num===9&&tab!=='p'&&h(BlockFinishedPreview,{blockCfg,onCurrent:goToCurrent}),
       !loading&&wk.num!==9&&tab==='d'&&h(HowWorks,{blockCfg,split,wk,onReplayGuide:canGuide?replayGuide:null}),
-      !loading&&wk.num!==9&&tab==='t'&&h(Training,{key:wk.id+'-'+(isViewingPast?'pasada':isViewingFuture?'futura':'actual'),user,split,blockCfg:{...weekPlan,roles:isViewingPast?(weekSnapshot?.roles||weekPlan.roles):weekPlan.roles},rutinas:isViewingPast&&weekSnapshot?.routine?{...rutinas,[split]:weekSnapshot.routine}:rutinas,setRutinas,exes,wk,isViewingPast,isViewingFuture,sessionReps,setSessionReps,sessionKg,setSessionKg,hist,setSaved,weekSnapshot:isViewingPast?{...weekSnapshot,...pendingCorrection.current}:weekSnapshot,onHistoryMeta})
+      !loading&&wk.num!==9&&tab==='t'&&blockCfg.block==='deporte'&&h(SportTraining,{
+        key:wk.id, user,cfg:blockCfg,exes,wk,isViewingPast,isViewingFuture,weekSnapshot,onHistoryMeta,setSaved
+      }),
+      !loading&&wk.num!==9&&tab==='t'&&blockCfg.block!=='deporte'&&h(Training,{key:wk.id+'-'+(isViewingPast?'pasada':isViewingFuture?'futura':'actual'),user,split,blockCfg:{...weekPlan,roles:isViewingPast?(weekSnapshot?.roles||weekPlan.roles):weekPlan.roles},rutinas:isViewingPast&&weekSnapshot?.routine?{...rutinas,[split]:weekSnapshot.routine}:rutinas,setRutinas,exes,wk,isViewingPast,isViewingFuture,sessionReps,setSessionReps,sessionKg,setSessionKg,hist,setSaved,weekSnapshot:isViewingPast?{...weekSnapshot,...pendingCorrection.current}:weekSnapshot,onHistoryMeta})
     ),
     guideActive&&h(BasicRegistrationTour,{step:tourSteps[guide.index],index:guide.index,total:tourSteps.length,onAdvance:advanceGuide}),
     h('div',{className:'ft-main-nav',style:{background:'#0A0A0A',borderTop:'1px solid rgba(255,255,255,.06)',display:'flex',position:'sticky',bottom:0,zIndex:10}},TABS.map(t=>h('button',{key:t.id,onClick:()=>setTab(t.id),'aria-current':tab===t.id?'page':undefined,style:{flex:1,padding:'10px 2px 14px',fontSize:'10px',background:'none',border:'none',borderTop:tab===t.id?`2px solid ${AC}`:'2px solid transparent',color:tab===t.id?AC:'rgba(255,255,255,.35)',fontWeight:tab===t.id?'800':'400'}},h('span',{style:{fontSize:'18px',display:'block'}},t.ic),t.l)))
